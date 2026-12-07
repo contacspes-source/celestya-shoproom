@@ -1,7 +1,19 @@
-:root { color-scheme: light; font-family: system-ui, sans-serif; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; background: #f6f4fb; color: #2a2340; }
+/* Paleta de marca (manual de Celestya Shoproom) */
+:root {
+  --azul: #7a90a8;        /* azul grisáceo: logo y fondos principales */
+  --azul-texto: #56697e;  /* azul más oscuro para texto chico (mejor contraste) */
+  --crema: #efebe4;       /* fondo claro */
+  --cielo: #afcae8;       /* azul cielo: acentos */
+  --arena: #a68a6a;       /* café arena: acentos */
+  color-scheme: light;
+  /* Tipografía de apoyo del manual: Helvetica Neue (con respaldos del sistema).
+     El logotipo usa Xunga, pero va como imagen SVG, así que no hace falta cargar la fuente. */
+  font-family: "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+}
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; background: var(--crema); color: var(--azul-texto); }
 main { padding: 2rem; }
-h1 { font-size: clamp(2rem, 7vw, 3.5rem); margin: 0 0 .5rem; letter-spacing: .02em; }
-.lema { margin: 0 0 1.5rem; color: #5b5375; }
-.pronto { display: inline-block; padding: .5rem 1.25rem; border-radius: 999px; background: #2a2340; color: #fff; margin: 0; }
-footer { position: fixed; bottom: 1rem; width: 100%; font-size: .85rem; color: #8a83a3; }
+.logo { width: min(80vw, 420px); height: auto; display: block; margin: 0 auto 1.75rem; }
+.lema { margin: 0 0 1.5rem; font-size: 1.1rem; }
+.pronto { display: inline-block; padding: .55rem 1.4rem; border-radius: 999px; background: var(--azul-texto); color: var(--crema); margin: 0; font-weight: 600; letter-spacing: .03em; }
+footer { position: fixed; bottom: 1rem; width: 100%; font-size: .85rem; color: var(--azul-texto); }
+footer::before { content: ""; display: block; width: 3rem; height: 3px; margin: 0 auto .6rem; border-radius: 3px; background: var(--cielo); }
