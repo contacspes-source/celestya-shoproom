@@ -1,0 +1,12 @@
+{
+  "name": "celestya-shoproom",
+  "compatibility_date": "2026-12-01",
+  // Por ahora solo hay archivos estáticos: Cloudflare sirve dist/ directo.
+  // El Worker con /api/catalogo y /fotos/* se agrega en una fase posterior.
+  // Cloudflare crea una vista previa por cada rama/PR con `wrangler preview`;
+  // ese comando exige este bloque aunque vaya vacío.
+  "previews": {},
+  "assets": {
+    "directory": "./dist"
+  }
+}

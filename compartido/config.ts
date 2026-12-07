@@ -1,0 +1,7 @@
+// Datos públicos de la tienda. Todo lo de aquí puede verse en el navegador:
+// nunca pongas contraseñas ni llaves secretas en este archivo.
+
+export const NOMBRE_TIENDA = "Celestya Shoproom";
+
+/** Site key de Cloudflare Turnstile (pública por diseño). La llave secreta nunca va al repo. */
+export const TURNSTILE_SITE_KEY = "0x4AAAAAAGkuj0u0Wibraw6B";
