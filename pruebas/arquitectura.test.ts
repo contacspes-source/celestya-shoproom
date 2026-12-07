@@ -6,9 +6,9 @@
  *   presentacion → negocio → datos → (Supabase)
  *   compartido   ← cualquiera
  *
- * Aplica al sitio público (sitio/) y, cuando exista, al panel (panel/);
- * ninguno de los dos puede importar código del otro. Las carpetas que
- * todavía no existen se saltan.
+ * Aplica al sitio público (sitio/), al panel (panel/) y al Worker
+ * (worker/); ninguno puede importar código de otro. Las carpetas que
+ * todavía no tienen código simplemente no tienen nada que revisar.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -38,6 +38,7 @@ function capaDe(desde: string, especificador: string): string {
   if (!especificador.startsWith(".")) return "externo";
   const destino = relative(RAIZ, join(desde, "..", especificador)).split(sep);
   if (destino[0] === "compartido") return "compartido";
+  if (destino[0] === "worker") return "worker";
   if (destino[0] === "panel" || destino[0] === "sitio") return `${destino[0]}/${destino[1]}`;
   return destino[0] ?? "?";
 }
@@ -51,8 +52,15 @@ const reglas = (m: string): Record<string, string[]> => ({
 const PERMITIDO: Record<string, string[]> = {
   ...reglas("panel"),
   ...reglas("sitio"),
+  worker: ["worker", "compartido"],
   compartido: ["compartido"],
 };
+
+describe("estructura de carpetas", () => {
+  test.each(["sitio", "panel", "compartido", "worker", "supabase/migrations", "supabase/pruebas", "pruebas"])("existe %s/", (carpeta) => {
+    expect(existsSync(join(RAIZ, ...carpeta.split("/")))).toBe(true);
+  });
+});
 
 describe("regla de capas", () => {
   for (const capa of Object.keys(PERMITIDO)) {
@@ -79,7 +87,7 @@ describe("regla de capas", () => {
   });
 
   test("ningún archivo del repositorio contiene una llave secreta", () => {
-    const sospechosos = [...archivosTs(join(RAIZ, "panel")), ...archivosTs(join(RAIZ, "sitio")), ...archivosTs(join(RAIZ, "compartido"))].filter((a) =>
+    const sospechosos = ["panel", "sitio", "compartido", "worker"].flatMap((c) => archivosTs(join(RAIZ, c))).filter((a) =>
       // llaves nuevas (sb_secret_…) o llaves viejas en formato JWT (eyJ…)
       /sb_secret_[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/.test(readFileSync(a, "utf8")),
     );
