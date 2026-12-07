@@ -1,0 +1,21 @@
+{
+  "name": "celestya-shoproom",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Sitio de Celestya Shoproom: productos traídos de EE. UU. a México",
+  "scripts": {
+    "dev": "vite --config sitio/vite.config.ts",
+    "build": "npm run verificar && npm test && npm run compilar",
+    "compilar": "vite build --config sitio/vite.config.ts && node scripts/finalizar.mjs",
+    "verificar": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:vigilar": "vitest"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "typescript": "5.8.3",
+    "vite": "6.3.5",
+    "vitest": "3.2.4"
+  }
+}
