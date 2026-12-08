@@ -17,5 +17,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["compartido", "sitio", "pruebas", "vitest.config.ts"]
+  "include": ["compartido", "sitio", "panel", "worker", "pruebas", "vitest.config.ts"]
 }
