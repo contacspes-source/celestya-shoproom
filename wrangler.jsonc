@@ -1,12 +1,26 @@
 {
   "name": "celestya-shoproom",
   "compatibility_date": "2026-12-01",
-  // Por ahora solo hay archivos estáticos: Cloudflare sirve dist/ directo.
-  // El Worker con /api/catalogo y /fotos/* se agrega en una fase posterior.
+  // El Worker solo atiende /api/* (ver worker/manejador.ts); todo lo demás
+  // lo sirve Cloudflare directo desde dist/ sin ejecutarlo.
+  // Código fuente, migraciones y pruebas nunca llegan al servidor.
+  "main": "worker/index.ts",
   // Cloudflare crea una vista previa por cada rama/PR con `wrangler preview`;
   // ese comando exige este bloque aunque vaya vacío.
   "previews": {},
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // La base de datos. El ID no es secreto: sin acceso a la cuenta de
+  // Cloudflare no sirve de nada.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "celestya",
+      "database_id": "41ec2f49-aad5-4ff0-95c5-9b7b6990a71c",
+      "migrations_dir": "basedatos/migraciones"
+    }
+  ]
 }
