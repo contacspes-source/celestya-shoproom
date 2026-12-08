@@ -1,20 +1,21 @@
-# worker/ · rutas propias en Cloudflare
+# worker/ · el único que habla con la base
 
 Casi todo el sitio son archivos estáticos que Cloudflare sirve solo.
 Cuando exista el catálogo (**Fase 2**), aquí irá un Worker pequeño que
-atiende dos rutas desde nuestra propia dirección:
+atiende las rutas que necesitan datos:
 
 | Ruta | Qué hace |
 | --- | --- |
-| `/api/catalogo` | Lee la vista pública del catálogo en Supabase |
-| `/fotos/<archivo>` | Sirve las fotos del bucket `fotos` |
+| `/api/catalogo` | Lee la vista `catalogo_publico` de la base D1 (sin costos) |
+| `/fotos/<archivo>` | Sirve las fotos guardadas en R2 |
+| `/panel/api/…` | Lo que usa el panel; protegido por Cloudflare Access (Fase 3) |
 
-¿Por qué? Algunas redes (escuelas, oficinas, bloqueadores) bloquean
-`*.supabase.co`. Pidiendo todo a nuestra dirección, el catálogo y las
-fotos cargan igual.
+Reglas:
 
-Reglas: solo lee cosas públicas con la llave publicable, nunca escribe y
-nunca usa llaves secretas. Solo puede importar de `worker/` y
-`compartido/` (lo vigila `pruebas/arquitectura.test.ts`).
+- Es el **único** código que toca la base (D1) y las fotos (R2). El
+  navegador nunca habla con ellas directo.
+- Las rutas públicas solo leen; nunca devuelven costos.
+- Solo puede importar de `worker/` y `compartido/`.
 
-Mientras no exista, `wrangler.jsonc` solo publica `dist/`.
+`pruebas/arquitectura.test.ts` vigila estas reglas. Mientras no exista,
+`wrangler.jsonc` solo publica `dist/`.

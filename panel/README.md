@@ -10,7 +10,7 @@ las vigila:
 panel/
 ├─ presentacion/   pantallas: solo llaman a negocio/
 ├─ negocio/        reglas (precios, validación, estados): no sabe qué es HTML
-└─ datos/          repositorios: el único lugar que habla con Supabase
+└─ datos/          repositorios: el único lugar que pide datos al Worker (`/api/…`)
 ```
 
 El panel **nunca** importa código de `sitio/` (ni al revés). Lo que
