@@ -16,6 +16,37 @@ const migraciones = readdirSync(CARPETA)
   .filter((n) => n.endsWith(".sql"))
   .sort();
 
+const APLICAR = join(__dirname, "..", "basedatos", "aplicar");
+
+/** Quita los comentarios "-- …" (sin tocar lo que está entre comillas). */
+function sinComentarios(sql: string): string {
+  let salida = "";
+  let comilla: string | null = null;
+  for (let i = 0; i < sql.length; i++) {
+    const c = sql[i]!;
+    if (comilla) {
+      salida += c;
+      if (c === comilla) comilla = null;
+    } else if (c === "'" || c === '"') {
+      comilla = c;
+      salida += c;
+    } else if (c === "-" && sql[i + 1] === "-") {
+      while (i < sql.length && sql[i] !== "\n") i++;
+      salida += "\n";
+    } else salida += c;
+  }
+  return salida;
+}
+
+/** Lo que quedó creado en la base, con el SQL normalizado para comparar. */
+function esquema(db: DatabaseSync): string[] {
+  return (db.prepare("select type, name, sql from sqlite_master where sql is not null order by type, name").all() as {
+    type: string;
+    name: string;
+    sql: string;
+  }[]).map((o) => `${o.type} ${o.name}: ${sinComentarios(o.sql).replace(/\s+/g, " ").trim()}`);
+}
+
 function baseNueva(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
   db.exec("pragma foreign_keys = on"); // D1 siempre las revisa
@@ -44,6 +75,23 @@ describe("migraciones", () => {
 
   test("se aplican completas en una base vacía", () => {
     expect(() => baseNueva()).not.toThrow();
+  });
+});
+
+describe("archivos para pegar en la consola de D1 (basedatos/aplicar/)", () => {
+  // La consola de D1 junta todo en una sola línea, así que un comentario
+  // "--" se comería el resto del archivo. Por eso se pega una copia sin
+  // comentarios, que debe crear exactamente lo mismo que la migración.
+  test.each(migraciones)("%s tiene su copia para pegar, sin comentarios e idéntica", (m) => {
+    const copia = readFileSync(join(APLICAR, m), "utf8");
+    expect(sinComentarios(copia)).toBe(copia);
+
+    const original = new DatabaseSync(":memory:");
+    original.exec(readFileSync(join(CARPETA, m), "utf8"));
+    const pegada = new DatabaseSync(":memory:");
+    pegada.exec(copia.replace(/\n/g, " ")); // tal como la deja la consola
+    expect(esquema(pegada)).toEqual(esquema(original));
+    expect(esquema(pegada).length).toBeGreaterThan(0);
   });
 });
 

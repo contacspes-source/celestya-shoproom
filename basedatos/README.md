@@ -5,16 +5,23 @@ de Cloudflare que el sitio. Plan gratis: 5 GB.
 
 ```
 basedatos/
-└─ migraciones/   el esquema, en orden: 0001_…, 0002_…
-   └─ huellas.json   huella de cada migración (para detectar ediciones)
+├─ migraciones/   el esquema, en orden: 0001_…, 0002_… (con comentarios)
+│  └─ huellas.json   huella de cada migración (para detectar ediciones)
+└─ aplicar/       la misma migración SIN comentarios: esta es la que se pega
 ```
 
 ## Cómo se aplica una migración
 
 1. El PR que la trae se fusiona primero.
 2. Cloudflare → **Storage & databases → D1 → celestya → Console**.
-3. Abre el archivo de la migración en GitHub, cópialo **completo**, pégalo
-   en la consola y dale **Execute**. Siempre en orden: 0001, 0002, 0003…
+3. Abre en GitHub el archivo de `basedatos/aplicar/` (botón **Raw**),
+   cópialo **completo**, pégalo en la consola y dale **Execute**. Siempre
+   en orden: 0001, 0002, 0003…
+
+   ¿Por qué no la de `migraciones/`? La consola junta todo en una sola
+   línea, y un comentario `--` se come el resto ("No SQL statements
+   detected"). Una prueba revisa que la copia de `aplicar/` no tenga
+   comentarios y cree exactamente lo mismo.
 4. Avísale a Claude para revisar juntos que quedó bien.
 
 **Una migración ya aplicada no se edita.** Si tiene un error, se corrige
