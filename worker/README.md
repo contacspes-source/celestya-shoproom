@@ -17,5 +17,4 @@ Reglas:
 - Las rutas públicas solo leen; nunca devuelven costos.
 - Solo puede importar de `worker/` y `compartido/`.
 
-`pruebas/arquitectura.test.ts` vigila estas reglas. Mientras no exista,
-`wrangler.jsonc` solo publica `dist/`.
+`pruebas/arquitectura.test.ts` vigila estas reglas. El Worker ya está conectado (ver `wrangler.jsonc`).
