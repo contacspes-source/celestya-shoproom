@@ -51,3 +51,4 @@ body.con-catalogo footer { position: static; text-align: center; padding: 1rem 0
 .filtros select { font: inherit; font-size: .85rem; padding: .4rem .6rem; border-radius: 10px; border: 1px solid var(--azul); background: #fff; color: var(--azul-texto); max-width: 100%; }
 .vacio { text-align: center; padding: 3rem 1rem; display: grid; gap: 1rem; justify-items: center; }
 .vacio .boton { border: 0; font: inherit; cursor: pointer; padding: .6rem 1.2rem; }
+footer a { color: inherit; }
