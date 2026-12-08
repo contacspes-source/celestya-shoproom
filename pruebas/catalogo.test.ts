@@ -1,6 +1,19 @@
 import { describe, expect, test } from "vitest";
 import type { ProductoPublico } from "../compartido/tipos";
-import { cargarCatalogo, disponibles, enlaceWhatsApp, etiquetaModo, pesos, precioDe } from "../sitio/negocio/catalogo";
+import {
+  cargarCatalogo,
+  claveDe,
+  disponibles,
+  enlaceWhatsApp,
+  escribirFiltros,
+  etiquetaModo,
+  filtrar,
+  leerFiltros,
+  opciones,
+  pesos,
+  precioDe,
+  type Filtros,
+} from "../sitio/negocio/catalogo";
 
 const producto = (cambios: Partial<ProductoPublico> = {}): ProductoPublico => ({
   id: 1,
@@ -91,5 +104,57 @@ describe("cargar el catálogo", () => {
 
   test("si el Worker falla, lista vacía (el sitio se queda en 'Muy pronto')", async () => {
     expect(await cargarCatalogo({ todos: async () => Promise.reject(new Error("503")) })).toEqual([]);
+  });
+});
+
+describe("filtros en la dirección", () => {
+  const lista = [
+    producto({ id: 1, categoria: { clave: "tenis", nombre: "Tenis" }, marca: "Marca Á", modo: "existencia" }),
+    producto({ id: 2, categoria: { clave: "tenis", nombre: "Tenis" }, marca: "Otra", modo: "encargo" }),
+    producto({ id: 3, categoria: { clave: "bolsas", nombre: "Bolsas" }, marca: null, modo: "encargo" }),
+  ];
+
+  test("lee la dirección", () => {
+    expect(leerFiltros("?categoria=tenis&marca=marca-a&modo=encargo")).toEqual({ categoria: "tenis", marca: "marca-a", modo: "encargo" });
+  });
+
+  test("ignora valores raros o peligrosos", () => {
+    expect(leerFiltros("?categoria=<script>&modo=regalo&marca=")).toEqual({ categoria: null, marca: null, modo: null });
+  });
+
+  test("escribe la dirección y regresa vacía sin filtros", () => {
+    expect(escribirFiltros({ categoria: "tenis", marca: null, modo: "existencia" })).toBe("?categoria=tenis&modo=existencia");
+    expect(escribirFiltros({ categoria: null, marca: null, modo: null })).toBe("");
+  });
+
+  test("leer lo escrito da lo mismo", () => {
+    const f = { categoria: "bolsas", marca: "otra", modo: "encargo" as const };
+    expect(leerFiltros(escribirFiltros(f))).toEqual(f);
+  });
+
+  test("la clave de una marca quita acentos y símbolos", () => {
+    expect(claveDe("Marca Á & Co.")).toBe("marca-a-co");
+  });
+
+  test("filtra por categoría, marca y modo", () => {
+    const ids = (f: Partial<Filtros>) => filtrar(lista, { categoria: null, marca: null, modo: null, ...f }).map((p) => p.id);
+    expect(ids({})).toEqual([1, 2, 3]);
+    expect(ids({ categoria: "tenis" })).toEqual([1, 2]);
+    expect(ids({ marca: "marca-a" })).toEqual([1]);
+    expect(ids({ modo: "encargo" })).toEqual([2, 3]);
+    expect(ids({ categoria: "tenis", modo: "encargo" })).toEqual([2]);
+  });
+
+  test("las opciones cuentan productos y van en orden alfabético", () => {
+    expect(opciones(lista)).toEqual({
+      categorias: [
+        { clave: "bolsas", nombre: "Bolsas", cuantos: 1 },
+        { clave: "tenis", nombre: "Tenis", cuantos: 2 },
+      ],
+      marcas: [
+        { clave: "marca-a", nombre: "Marca Á", cuantos: 1 },
+        { clave: "otra", nombre: "Otra", cuantos: 1 },
+      ],
+    });
   });
 });

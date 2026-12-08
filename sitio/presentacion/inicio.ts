@@ -1,7 +1,19 @@
 import { NOMBRE_TIENDA, WHATSAPP_NUMERO } from "../../compartido/config";
 import { h } from "../../compartido/dom";
 import type { ProductoPublico } from "../../compartido/tipos";
-import { disponibles, enlaceWhatsApp, etiquetaModo, obtenerCatalogo, precioDe } from "../negocio/catalogo";
+import {
+  disponibles,
+  enlaceWhatsApp,
+  escribirFiltros,
+  etiquetaModo,
+  filtrar,
+  leerFiltros,
+  obtenerCatalogo,
+  opciones,
+  precioDe,
+  type Filtros,
+  type Opcion,
+} from "../negocio/catalogo";
 
 const pie = document.querySelector<HTMLElement>("#pie");
 if (pie) pie.textContent = `© ${new Date().getFullYear()} ${NOMBRE_TIENDA}`;
@@ -38,12 +50,67 @@ function tarjeta(p: ProductoPublico): HTMLElement {
   );
 }
 
+function selector(nombre: string, etiqueta: string, lista: Opcion[], valor: string | null): HTMLSelectElement {
+  const sel = h(
+    "select",
+    { name: nombre, "aria-label": etiqueta },
+    h("option", { value: "" }, etiqueta),
+    lista.map((o) => h("option", { value: o.clave, selected: o.clave === valor }, `${o.nombre} (${o.cuantos})`)),
+  );
+  return sel;
+}
+
+function barraDeFiltros(productos: ProductoPublico[], f: Filtros, cambiar: (f: Filtros) => void): HTMLElement {
+  const { categorias, marcas } = opciones(productos);
+  const cat = selector("categoria", "Todas las categorías", categorias, f.categoria);
+  cat.addEventListener("change", () => cambiar({ ...f, categoria: cat.value || null }));
+  const mar = marcas.length > 0 ? selector("marca", "Todas las marcas", marcas, f.marca) : null;
+  mar?.addEventListener("change", () => cambiar({ ...f, marca: mar.value || null }));
+
+  const modos: [Filtros["modo"], string][] = [
+    [null, "Todo"],
+    ["existencia", "Disponible ya"],
+    ["encargo", "Por encargo"],
+  ];
+  const botones = modos.map(([modo, texto]) => {
+    const b = h("button", { type: "button", clase: "chip", "aria-pressed": f.modo === modo ? "true" : "false" }, texto);
+    b.addEventListener("click", () => cambiar({ ...f, modo }));
+    return b;
+  });
+  return h(
+    "div",
+    { clase: "filtros", role: "search", "aria-label": "Filtrar el catálogo" },
+    h("div", { clase: "chips", role: "group", "aria-label": "Modo de venta" }, botones),
+    cat,
+    mar,
+  );
+}
+
+function pintar(contenedor: HTMLElement, productos: ProductoPublico[], f: Filtros) {
+  const cambiar = (nuevo: Filtros) => {
+    history.replaceState(null, "", `${location.pathname}${escribirFiltros(nuevo)}`);
+    pintar(contenedor, productos, nuevo);
+  };
+  const visibles = filtrar(productos, f);
+  contenedor.replaceChildren(
+    barraDeFiltros(productos, f, cambiar),
+    visibles.length > 0
+      ? h("section", { clase: "catalogo", "aria-label": "Catálogo" }, visibles.map(tarjeta))
+      : (() => {
+          const quitar = h("button", { type: "button", clase: "boton" }, "Ver todo el catálogo");
+          quitar.addEventListener("click", () => cambiar({ categoria: null, marca: null, modo: null }));
+          return h("div", { clase: "vacio" }, h("p", null, "No hay productos con estos filtros."), quitar);
+        })(),
+  );
+}
+
 async function iniciar() {
   const productos = await obtenerCatalogo();
   if (productos.length === 0) return; // sin productos: se queda la portada de "Muy pronto"
 
   document.body.classList.add("con-catalogo");
   const contacto = enlaceWhatsApp(WHATSAPP_NUMERO);
+  const contenido = h("div", { clase: "contenido" });
   document.querySelector("main")?.replaceWith(
     h(
       "main",
@@ -54,10 +121,11 @@ async function iniciar() {
         h("h1", null, h("img", { clase: "logo", src: "/logo.svg", alt: NOMBRE_TIENDA, width: 1146, height: 627 })),
         h("p", { clase: "lema" }, "Productos traídos de Estados Unidos a México."),
       ),
-      h("section", { clase: "catalogo", "aria-label": "Catálogo" }, productos.map(tarjeta)),
+      contenido,
       contacto ? h("a", { clase: "whatsapp-flotante", href: contacto, target: "_blank", rel: "noopener", "aria-label": "Escríbenos por WhatsApp" }, "WhatsApp") : null,
     ),
   );
+  pintar(contenido, productos, leerFiltros(location.search));
 }
 
 void iniciar();
