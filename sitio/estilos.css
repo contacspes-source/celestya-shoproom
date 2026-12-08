@@ -44,3 +44,10 @@ body.con-catalogo { display: block; place-items: normal; text-align: left; }
 .boton:hover, .boton:focus-visible { background: var(--azul); }
 .whatsapp-flotante { position: fixed; right: 1rem; bottom: 1rem; padding: .8rem 1.1rem; border-radius: 999px; background: #1f7a4d; color: #fff; text-decoration: none; font-weight: 700; box-shadow: 0 4px 12px rgb(0 0 0 / .2); }
 body.con-catalogo footer { position: static; text-align: center; padding: 1rem 0 2rem; }
+.filtros { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1rem; }
+.chips { display: flex; gap: .35rem; flex-wrap: wrap; }
+.chip { font: inherit; font-size: .85rem; padding: .4rem .85rem; border-radius: 999px; border: 1px solid var(--azul); background: transparent; color: var(--azul-texto); cursor: pointer; }
+.chip[aria-pressed="true"] { background: var(--azul-texto); border-color: var(--azul-texto); color: var(--crema); }
+.filtros select { font: inherit; font-size: .85rem; padding: .4rem .6rem; border-radius: 10px; border: 1px solid var(--azul); background: #fff; color: var(--azul-texto); max-width: 100%; }
+.vacio { text-align: center; padding: 3rem 1rem; display: grid; gap: 1rem; justify-items: center; }
+.vacio .boton { border: 0; font: inherit; cursor: pointer; padding: .6rem 1.2rem; }

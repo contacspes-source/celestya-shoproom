@@ -52,3 +52,76 @@ export async function cargarCatalogo(repo: RepositorioCatalogo): Promise<Product
 
 /** Lo que usa la pantalla: el catálogo real, pedido al Worker. */
 export const obtenerCatalogo = (): Promise<ProductoPublico[]> => cargarCatalogo(repositorioCatalogo);
+
+// ------------------------------------------------------------ filtros
+// Viven en la dirección (?categoria=tenis&modo=encargo) para que un
+// anuncio o un mensaje lleve directo a una parte del catálogo.
+
+export interface Filtros {
+  categoria: string | null;
+  marca: string | null;
+  modo: "existencia" | "encargo" | null;
+}
+
+/** "Marca Á & Co." → "marca-a-co" (para usar la marca en la dirección). */
+export function claveDe(texto: string): string {
+  return texto
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function leerFiltros(busqueda: string): Filtros {
+  const q = new URLSearchParams(busqueda);
+  const limpio = (v: string | null) => (v && /^[a-z0-9-]{1,140}$/.test(v) ? v : null);
+  const modo = q.get("modo");
+  return {
+    categoria: limpio(q.get("categoria")),
+    marca: limpio(q.get("marca")),
+    modo: modo === "existencia" || modo === "encargo" ? modo : null,
+  };
+}
+
+/** Filtros → "?categoria=tenis&modo=encargo" ("" si no hay ninguno). */
+export function escribirFiltros(f: Filtros): string {
+  const q = new URLSearchParams();
+  if (f.categoria) q.set("categoria", f.categoria);
+  if (f.marca) q.set("marca", f.marca);
+  if (f.modo) q.set("modo", f.modo);
+  const texto = q.toString();
+  return texto ? `?${texto}` : "";
+}
+
+export function filtrar(productos: ProductoPublico[], f: Filtros): ProductoPublico[] {
+  return productos.filter(
+    (p) =>
+      (!f.categoria || p.categoria.clave === f.categoria) &&
+      (!f.marca || (p.marca !== null && claveDe(p.marca) === f.marca)) &&
+      (!f.modo || p.modo === f.modo),
+  );
+}
+
+export interface Opcion {
+  clave: string;
+  nombre: string;
+  cuantos: number;
+}
+
+/** Categorías y marcas que existen en el catálogo, con cuántos productos tiene cada una. */
+export function opciones(productos: ProductoPublico[]): { categorias: Opcion[]; marcas: Opcion[] } {
+  const contar = (pares: { clave: string; nombre: string }[]) => {
+    const mapa = new Map<string, Opcion>();
+    for (const { clave, nombre } of pares) {
+      const o = mapa.get(clave) ?? { clave, nombre, cuantos: 0 };
+      o.cuantos++;
+      mapa.set(clave, o);
+    }
+    return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  };
+  return {
+    categorias: contar(productos.map((p) => p.categoria)),
+    marcas: contar(productos.flatMap((p) => (p.marca ? [{ clave: claveDe(p.marca), nombre: p.marca }] : []))),
+  };
+}
