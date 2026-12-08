@@ -1,9 +1,9 @@
 /**
  * Prueba de arquitectura: hace cumplir la regla de capas leyendo los
  * import de cada archivo. Si alguien (incluido yo dentro de seis meses)
- * hace que una pantalla hable directo con Supabase, esto falla.
+ * hace que una pantalla hable directo con el servidor, esto falla.
  *
- *   presentacion → negocio → datos → (Supabase)
+ *   presentacion → negocio → datos → (Worker /api) → base D1
  *   compartido   ← cualquiera
  *
  * Aplica al sitio público (sitio/), al panel (panel/) y al Worker
@@ -34,7 +34,6 @@ function importsDe(archivo: string): string[] {
 
 /** A qué capa pertenece un import (resuelto contra el archivo que lo hace). */
 function capaDe(desde: string, especificador: string): string {
-  if (especificador.startsWith("@supabase/")) return "supabase";
   if (!especificador.startsWith(".")) return "externo";
   const destino = relative(RAIZ, join(desde, "..", especificador)).split(sep);
   if (destino[0] === "compartido") return "compartido";
@@ -46,7 +45,7 @@ function capaDe(desde: string, especificador: string): string {
 const reglas = (m: string): Record<string, string[]> => ({
   [`${m}/presentacion`]: [`${m}/presentacion`, `${m}/negocio`, "compartido", "externo"],
   [`${m}/negocio`]: [`${m}/negocio`, `${m}/datos`, "compartido"],
-  [`${m}/datos`]: [`${m}/datos`, "compartido", "supabase"],
+  [`${m}/datos`]: [`${m}/datos`, "compartido"],
 });
 
 const PERMITIDO: Record<string, string[]> = {
@@ -57,7 +56,7 @@ const PERMITIDO: Record<string, string[]> = {
 };
 
 describe("estructura de carpetas", () => {
-  test.each(["sitio", "panel", "compartido", "worker", "supabase/migrations", "supabase/pruebas", "pruebas"])("existe %s/", (carpeta) => {
+  test.each(["sitio", "panel", "compartido", "worker", "basedatos/migraciones", "pruebas"])("existe %s/", (carpeta) => {
     expect(existsSync(join(RAIZ, ...carpeta.split("/")))).toBe(true);
   });
 });
@@ -79,17 +78,26 @@ describe("regla de capas", () => {
     });
   }
 
-  test("solo los dos datos/supabase.ts importan la librería de Supabase", () => {
-    const quienes = [...archivosTs(join(RAIZ, "panel")), ...archivosTs(join(RAIZ, "sitio")), ...archivosTs(join(RAIZ, "compartido"))]
-      .filter((a) => importsDe(a).some((i) => i.startsWith("@supabase/")))
+  test("en sitio/ y panel/ solo la capa datos/ hace peticiones (fetch)", () => {
+    const quienes = [...archivosTs(join(RAIZ, "panel")), ...archivosTs(join(RAIZ, "sitio"))]
+      .filter((a) => /\bfetch\s*\(/.test(readFileSync(a, "utf8")))
       .map((a) => relative(RAIZ, a).split(sep).join("/"));
-    for (const q of quienes) expect(["panel/datos/supabase.ts", "sitio/datos/supabase.ts"]).toContain(q);
+    for (const q of quienes) expect(q).toMatch(/^(sitio|panel)\/datos\//);
+  });
+
+  test("solo worker/ toca la base de datos (D1)", () => {
+    const quienes = ["panel", "sitio", "compartido"]
+      .flatMap((c) => archivosTs(join(RAIZ, c)))
+      .filter((a) => /D1Database|\.prepare\s*\(|env\.DB\b/.test(readFileSync(a, "utf8")))
+      .map((a) => relative(RAIZ, a).split(sep).join("/"));
+    expect(quienes).toEqual([]);
   });
 
   test("ningún archivo del repositorio contiene una llave secreta", () => {
     const sospechosos = ["panel", "sitio", "compartido", "worker"].flatMap((c) => archivosTs(join(RAIZ, c))).filter((a) =>
-      // llaves nuevas (sb_secret_…) o llaves viejas en formato JWT (eyJ…)
-      /sb_secret_[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}/.test(readFileSync(a, "utf8")),
+      // llaves secretas de Supabase (sb_secret_…), tokens en formato JWT (eyJ…)
+      // y secret keys de Turnstile (0x4AAAAAAA… largas, de más de 30 caracteres)
+      /sb_secret_[A-Za-z0-9_-]{10,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|0x4[A-Za-z0-9_-]{30,}/.test(readFileSync(a, "utf8")),
     );
     expect(sospechosos).toEqual([]);
   });

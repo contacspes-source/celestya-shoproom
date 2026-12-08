@@ -1,99 +1,105 @@
 # Seguridad · Celestya Shoproom
 
 De qué nos protegemos, cómo, y **qué tienes que configurar tú** fuera del
-código (Supabase y Cloudflare). Vuelve a este documento cada vez que
-toques cuentas, permisos o la base.
+código (en Cloudflare). Vuelve a este documento cada vez que toques
+cuentas, permisos o la base.
 
 ## 1. La idea central: el navegador no es de confianza
 
 Todo lo que corre en el sitio y en el panel lo puede leer y cambiar
 cualquiera con la consola del navegador (F12). Por eso ninguna regla
-importante vive ahí: viven en la base de datos.
+importante vive ahí: viven en el servidor.
 
 ```
- Navegador (sitio / panel)        Supabase
- ┌──────────────────────┐        ┌──────────────────────────────┐
- │ validaciones de UX   │  JWT   │ Auth: contraseñas, correos,  │
- │ (ahorran una llamada,│ ─────► │       CAPTCHA                │
- │  no protegen nada)   │        ├──────────────────────────────┤
- │                      │        │ RLS: qué FILAS ve cada quien │
- │ llave publicable     │        │ GRANT: qué puede hacer cada  │
- │ (es pública, no es   │        │        rol                   │
- │  un secreto)         │        │ CHECK: topes y formatos      │
- └──────────────────────┘        └──────────────────────────────┘
+ Navegador (sitio / panel)       Cloudflare
+ ┌──────────────────────┐       ┌───────────────────────────────┐
+ │ validaciones de UX   │       │ Access: solo tú entras a      │
+ │ (ahorran una llamada,│       │   /panel (correo + código)    │
+ │  no protegen nada)   │ ────► ├───────────────────────────────┤
+ │                      │ /api  │ Worker: único que toca la     │
+ │ nunca ve la base     │       │   base; rutas públicas solo   │
+ │ ni ninguna llave     │       │   leen y nunca dan costos     │
+ └──────────────────────┘       ├───────────────────────────────┤
+                                │ D1 (base): CHECK y triggers   │
+                                │   rechazan datos inválidos y  │
+                                │   precios bajo el costo       │
+                                └───────────────────────────────┘
 ```
 
-1. **Antes de entrar**: Cloudflare Turnstile (CAPTCHA) frena bots en el
-   registro y el login.
-2. **Al entrar**: Supabase Auth da una sesión. El rol (admin o cliente)
-   vive en la base y **ninguna llamada de la API puede cambiarlo**.
-3. **Adentro**: RLS decide fila por fila qué ve cada quien. El costo de
-   cada producto vive en una tabla que el público no puede leer.
+1. **La base no se expone.** D1 no tiene dirección pública: solo el
+   Worker la puede usar. Nadie puede mandarle consultas desde el
+   navegador.
+2. **El Worker decide qué sale.** Las rutas públicas (`/api/catalogo`)
+   solo leen la vista `catalogo_publico`, que no tiene costos ni enlaces
+   de compra. Las rutas del panel exigen la sesión de Cloudflare Access.
+3. **La base se defiende sola.** Aunque el Worker tuviera un error, la
+   base rechaza precios bajo el costo, claves mal formadas, fotos con
+   rutas raras, etc.
 
-`supabase/pruebas/seguridad.sql` es la evidencia de que esto se cumple.
-**Córrelo después de cada migración.**
+`pruebas/basedatos.test.ts` y `pruebas/arquitectura.test.ts` son la
+evidencia de que esto se cumple, y corren en cada PR.
 
 ## 2. Lo que nunca va al repositorio ni a un chat
 
 | Qué | Dónde vive |
 | --- | --- |
-| Contraseña de la base de datos | Tu gestor de contraseñas |
-| Llave secreta de Supabase (`sb_secret_…`) y `service_role` | Solo en el dashboard de Supabase |
-| Secret key de Turnstile | Solo en Supabase → Authentication → Attack Protection |
-| Tokens de API, datos de tarjeta | En ningún lado del código |
+| Contraseña de tu cuenta de Cloudflare | Tu gestor de contraseñas, con verificación en dos pasos |
+| Tokens de API de Cloudflare | En ningún lado del código; si alguno se necesita, va como *secret* del Worker en el panel de Cloudflare |
+| Secret key de Turnstile | Solo como *secret* del Worker (cuando haya formularios) |
+| Datos de tarjeta | En ningún lado |
 
 `pruebas/arquitectura.test.ts` falla si alguien sube por error algo con
 forma de llave secreta.
 
-Lo que **sí** es público y puede ir en `compartido/config.ts`: la URL del
-proyecto de Supabase, la llave publicable (`sb_publishable_…`) y la site
-key de Turnstile.
+Lo que **sí** es público y puede ir en el código: la site key de
+Turnstile (`compartido/config.ts`) y el ID de la base D1
+(`wrangler.jsonc`), que sin acceso a tu cuenta no sirve de nada.
 
-## 3. Configuración obligatoria (checklist)
+## 3. Configuración en Cloudflare (checklist)
 
-### 3.1 Turnstile en Supabase
+### 3.1 Base de datos
 
-- [x] Widget creado en Cloudflare para `celestya-shoproom.contacspes.workers.dev`
-  y `localhost`, modo **Managed**. Site key en `compartido/config.ts`.
-- [ ] Supabase → **Authentication → Attack Protection** → *Enable Captcha
-  protection* → **Cloudflare Turnstile** → pega la secret key → Save.
+- [ ] D1 → base `celestya` creada.
+- [ ] Migraciones aplicadas en orden desde la consola de D1 (ver
+  `basedatos/README.md`).
 
-Si algún día cambias el widget, cambia **las dos llaves juntas**: con una
-site key y un secreto que no son pareja, nadie puede entrar ni
-registrarse.
+### 3.2 Turnstile
 
-### 3.2 Supabase → Authentication
+- [x] Widget creado para `celestya-shoproom.contacspes.workers.dev` y
+  `localhost`, modo **Managed**. Site key en `compartido/config.ts`.
+- [ ] Cuando haya formularios (registro, cotizador), la secret key se
+  guarda como *secret* del Worker y el Worker la verifica.
 
-| Dónde | Qué poner | Por qué |
-| --- | --- | --- |
-| Sign In / Providers → Email → *Confirm email* | Activado | Sin confirmar, cualquiera registra correos ajenos |
-| Sign In / Providers → Email → *Minimum password length* | `8` o más | Contraseñas débiles caen rápido |
-| URL Configuration → *Site URL* | `https://celestya-shoproom.contacspes.workers.dev` | A dónde vuelven los enlaces de correo |
-| URL Configuration → *Redirect URLs* | la misma dirección y `http://localhost:5174/` | Supabase solo redirige a estas |
+Si algún día cambias el widget, cambia **las dos llaves juntas**.
 
-Cuando compres dominio propio, cambia la Site URL y las Redirect URLs, y
-agrega el dominio al widget de Turnstile.
+### 3.3 Panel (Fase 3)
 
-### 3.3 Storage
+- [ ] Cloudflare **Zero Trust → Access → Applications**: proteger
+  `/panel` y `/panel/api/*`, permitiendo solo tu correo (código por
+  correo). Gratis hasta 50 personas.
+- [ ] El Worker revisa, en cada ruta del panel, la firma que pone Access
+  (`Cf-Access-Jwt-Assertion`); sin ella responde 401.
 
-- [ ] Bucket `fotos`, **público** (cualquiera ve una foto por su URL).
-  La migración 001 limita quién sube: solo el administrador, solo
-  jpg/png/webp y máximo 2 MB.
+### 3.4 Fotos (cuando haya productos)
 
-### 3.4 Tu cuenta de administrador
+- [ ] R2 → bucket `celestya-fotos`, privado. El Worker las sirve en
+  `/fotos/<archivo>` y solo el panel puede subirlas.
+
+### 3.5 Tu cuenta
 
 - Contraseña **larga y única** (16+ caracteres, en un gestor de
-  contraseñas). Es la llave de todo el negocio.
-- Hacerte admin se hará **solo** desde el SQL Editor (los pasos llegan
-  con la migración 001); a propósito no habrá forma de hacerlo desde la
-  página.
+  contraseñas) y **verificación en dos pasos** en Cloudflare y GitHub.
+  Esas dos cuentas son las llaves de todo el negocio.
 
 ## 4. Si pasa algo
 
-- **Se filtró la llave secreta o `service_role`**: Supabase → Project
-  Settings → API Keys → rótala de inmediato.
-- **Ves cuentas raras** en Authentication → Users que nunca compraron:
-  bórralas y revisa que el CAPTCHA siga activo.
+- **Se filtró un token o una llave secreta**: en Cloudflare bórralo o
+  rótalo de inmediato (My Profile → API Tokens, o Turnstile → tu widget →
+  *Rotate secret key*).
 - **Un cambio rompió algo**: en GitHub revierte el PR (botón *Revert*);
   Cloudflare vuelve a publicar la versión anterior. Si fue una migración,
   se corrige con una migración nueva, nunca editando la vieja.
+- **Datos borrados por error**: D1 guarda un historial (*Time Travel*)
+  para regresar la base a un momento anterior: Cloudflare → D1 →
+  celestya → *Time Travel*. En el plan gratis cubre los últimos días,
+  así que actúa rápido.
