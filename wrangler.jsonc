@@ -19,7 +19,7 @@
     {
       "binding": "DB",
       "database_name": "celestya",
-      "database_id": "PENDIENTE",
+      "database_id": "41ec2f49-aad5-4ff0-95c5-9b7b6990a71c",
       "migrations_dir": "basedatos/migraciones"
     }
   ]
