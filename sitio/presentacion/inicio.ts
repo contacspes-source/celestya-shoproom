@@ -15,8 +15,8 @@ import {
   type Opcion,
 } from "../negocio/catalogo";
 
-const pie = document.querySelector<HTMLElement>("#pie");
-if (pie) pie.textContent = `© ${new Date().getFullYear()} ${NOMBRE_TIENDA}`;
+const derechos = document.querySelector<HTMLElement>("#derechos");
+if (derechos) derechos.textContent = `© ${new Date().getFullYear()} ${NOMBRE_TIENDA}`;
 
 function tarjeta(p: ProductoPublico): HTMLElement {
   const foto = p.foto

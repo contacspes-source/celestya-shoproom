@@ -11,6 +11,14 @@ export default defineConfig({
     outDir: fileURLToPath(new URL("../dist", import.meta.url)),
     emptyOutDir: true,
     target: "es2022",
+    // tres páginas: la tienda, los términos y el aviso de privacidad
+    rollupOptions: {
+      input: {
+        tienda: fileURLToPath(new URL("index.html", import.meta.url)),
+        terminos: fileURLToPath(new URL("terminos.html", import.meta.url)),
+        privacidad: fileURLToPath(new URL("privacidad.html", import.meta.url)),
+      },
+    },
   },
   server: { port: 5174 },
 });
