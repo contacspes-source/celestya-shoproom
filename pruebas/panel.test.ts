@@ -1,0 +1,135 @@
+import { describe, expect, test } from "vitest";
+import type { CatalogoPanel, ProductoNuevo, ProductoPanel } from "../compartido/tipos";
+import type { RepositorioPanel } from "../panel/datos/repositorio-panel";
+import { aCentavos, armarProducto, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
+
+describe("aCentavos", () => {
+  test.each([
+    ["1299", 129900],
+    ["1,299", 129900],
+    ["$1,299.90", 129990],
+    ["499.5", 49950],
+    [" 0.99 ", 99],
+    ["0", 0],
+  ])("%s → %i", (texto, centavos) => expect(aCentavos(texto)).toBe(centavos));
+
+  test.each(["", "abc", "12.345", "-5", "1.2.3", "1e3"])("«%s» no es una cantidad", (texto) => {
+    expect(aCentavos(texto)).toBeNaN();
+  });
+});
+
+describe("margen", () => {
+  test("precio 200, costo 150 → 25 %", () => expect(margen(20000, 15000)).toBe(25));
+  test("redondea", () => expect(margen(30000, 20000)).toBe(33));
+  test("negativo si el costo pasa del precio", () => expect(margen(10000, 12000)).toBe(-20));
+  test("sin costo o con datos inválidos no hay margen", () => {
+    expect(margen(10000, null)).toBeNull();
+    expect(margen(Number.NaN, 100)).toBeNull();
+    expect(margen(0, 0)).toBeNull();
+  });
+});
+
+const producto = (cambios: Partial<ProductoPanel> = {}): ProductoPanel => ({
+  id: 1,
+  clave: "x",
+  nombre: "X",
+  descripcion: null,
+  modo: "encargo",
+  foto: null,
+  pesoGramos: null,
+  publicado: false,
+  categoriaId: 1,
+  marcaId: null,
+  actualizadoEn: "2026-12-12T00:00:00Z",
+  variantes: [
+    { id: 1, nombre: "A", sku: null, upc: null, precioCentavos: 20000, costoCentavos: 15000, enlaceOrigen: null, disponible: true, orden: 0 },
+    { id: 2, nombre: "B", sku: null, upc: null, precioCentavos: 30000, costoCentavos: 15000, enlaceOrigen: null, disponible: true, orden: 1 },
+  ],
+  ...cambios,
+});
+
+describe("resumen", () => {
+  test("precio desde el más bajo y el margen más bajo", () => {
+    expect(resumen(producto())).toEqual({ precio: "Desde $200", margen: "25 %", variantes: 2 });
+  });
+  test("un solo precio no dice «Desde»", () => {
+    expect(resumen(producto({ variantes: [producto().variantes[0]!] })).precio).toBe("$200");
+  });
+  test("sin variantes ni costos muestra guiones", () => {
+    expect(resumen(producto({ variantes: [] }))).toEqual({ precio: "—", margen: "—", variantes: 0 });
+  });
+});
+
+test("nombreDe", () => {
+  const lista = [{ id: 1, nombre: "Nike" }];
+  expect(nombreDe(lista, 1)).toBe("Nike");
+  expect(nombreDe(lista, 2)).toBe("");
+  expect(nombreDe(lista, null)).toBe("");
+});
+
+const formulario = (cambios: Partial<FormularioProducto> = {}): FormularioProducto => ({
+  nombre: "Perfume Árbol",
+  clave: "",
+  categoriaId: "2",
+  marcaId: "",
+  modo: "encargo",
+  descripcion: "",
+  pesoGramos: "350",
+  publicado: true,
+  variantes: [{ nombre: "100 ml", precio: "1,899", costo: "1,100.50", enlaceOrigen: "", sku: "", upc: "", disponible: true }],
+  ...cambios,
+});
+
+describe("armarProducto", () => {
+  test("convierte el texto del formulario a un producto listo para enviar", () => {
+    expect(armarProducto(formulario())).toEqual({
+      ok: true,
+      valor: {
+        nombre: "Perfume Árbol",
+        clave: "perfume-arbol",
+        descripcion: null,
+        modo: "encargo",
+        pesoGramos: 350,
+        publicado: true,
+        categoriaId: 2,
+        marcaId: null,
+        variantes: [{ nombre: "100 ml", sku: null, upc: null, precioCentavos: 189900, costoCentavos: 110050, enlaceOrigen: null, disponible: true }],
+      },
+    });
+  });
+
+  test("avisa con mensajes claros si faltan datos", () => {
+    const r = armarProducto(formulario({ categoriaId: "", pesoGramos: "1.5", variantes: [{ nombre: "U", precio: "", costo: "abc", enlaceOrigen: "", sku: "", upc: "", disponible: true }] }));
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.errores).toEqual(
+      expect.arrayContaining(["Elige una categoría", "El peso debe ser un número entero de gramos", "Variante 1: el precio debe ser mayor que cero", "Variante 1: el costo no es válido"]),
+    );
+  });
+});
+
+describe("guardarProducto", () => {
+  const repo = (crear: RepositorioPanel["crearProducto"]): RepositorioPanel => ({
+    yo: async () => ({ correo: "a@b.c" }),
+    catalogo: async () => ({ categorias: [], marcas: [], productos: [] }) as CatalogoPanel,
+    crearProducto: crear,
+  });
+
+  test("no envía nada si el formulario tiene errores", async () => {
+    let enviados = 0;
+    const r = await guardarProducto(formulario({ nombre: "" }), repo(async () => (enviados++, { ok: true, id: 1 })));
+    expect(r.ok).toBe(false);
+    expect(enviados).toBe(0);
+  });
+
+  test("envía el producto limpio y devuelve la respuesta del Worker", async () => {
+    let recibido: ProductoNuevo | null = null;
+    const r = await guardarProducto(formulario(), repo(async (p) => ((recibido = p), { ok: false, errores: ["Ya existe"] })));
+    expect(recibido!.clave).toBe("perfume-arbol");
+    expect(r).toEqual({ ok: false, errores: ["Ya existe"] });
+  });
+
+  test("sin conexión devuelve un mensaje, no un error", async () => {
+    const r = await guardarProducto(formulario(), repo(async () => Promise.reject(new Error("offline"))));
+    expect(r).toEqual({ ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] });
+  });
+});

@@ -2,13 +2,9 @@
 import type { ProductoPublico, VariantePublica } from "../../compartido/tipos";
 import { repositorioCatalogo, type RepositorioCatalogo } from "../datos/repositorio-catalogo";
 
-const formatoPesos = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 2 });
+import { pesos } from "../../compartido/dinero";
 
-/** 129900 → "$1,299"; 49990 → "$499.90" (sin ".00" cuando es exacto). */
-export function pesos(centavos: number): string {
-  const texto = formatoPesos.format(centavos / 100);
-  return centavos % 100 === 0 ? texto.replace(/\.00$/, "") : texto;
-}
+export { pesos };
 
 /** El precio a mostrar: "$1,299" o "Desde $899" si las variantes cuestan distinto. */
 export function precioDe(p: ProductoPublico): string {

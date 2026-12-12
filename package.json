@@ -6,8 +6,9 @@
   "description": "Sitio de Celestya Shoproom: productos traídos de EE. UU. a México",
   "scripts": {
     "dev": "vite --config sitio/vite.config.ts",
+    "dev:panel": "vite --config panel/vite.config.ts",
     "build": "npm run verificar && npm test && npm run compilar",
-    "compilar": "vite build --config sitio/vite.config.ts && node scripts/finalizar.mjs",
+    "compilar": "vite build --config sitio/vite.config.ts && vite build --config panel/vite.config.ts && node scripts/finalizar.mjs",
     "verificar": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:vigilar": "vitest"

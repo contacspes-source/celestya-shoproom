@@ -2,8 +2,8 @@
 // de Cloudflare a dist/.
 import { copyFileSync, existsSync } from "node:fs";
 
-if (!existsSync("dist/index.html")) {
-  throw new Error("Falta compilar el sitio antes de finalizar");
+for (const archivo of ["dist/index.html", "dist/panel/index.html"]) {
+  if (!existsSync(archivo)) throw new Error(`Falta ${archivo}: compila el sitio y el panel antes de finalizar`);
 }
 copyFileSync("_headers", "dist/_headers");
 console.log("dist/ listo.");
