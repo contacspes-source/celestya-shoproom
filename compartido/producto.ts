@@ -115,3 +115,27 @@ export function validarProductoNuevo(entrada: unknown): Resultado<ProductoNuevo>
     },
   };
 }
+
+export interface CategoriaNueva {
+  nombre: string;
+  clave: string;
+}
+
+/** Revisa una categoría nueva. La clave sale del nombre si no viene. */
+export function validarCategoriaNueva(entrada: unknown): Resultado<CategoriaNueva> {
+  const e = (entrada && typeof entrada === "object" ? entrada : {}) as Record<string, unknown>;
+  const nombre = typeof e.nombre === "string" ? e.nombre.trim() : "";
+  const clave = typeof e.clave === "string" && e.clave.trim() !== "" ? e.clave.trim() : claveDesde(nombre).slice(0, 60).replace(/-+$/, "");
+  const errores: string[] = [];
+  if (nombre.length < 1 || nombre.length > 80) errores.push("El nombre de la categoría debe tener entre 1 y 80 caracteres");
+  else if (!esClave(clave) || clave.length > 60) errores.push("La clave de la categoría solo puede tener minúsculas, números y guiones (máximo 60)");
+  return errores.length ? { ok: false, errores } : { ok: true, valor: { nombre, clave } };
+}
+
+/** Revisa una marca nueva. */
+export function validarMarcaNueva(entrada: unknown): Resultado<{ nombre: string }> {
+  const e = (entrada && typeof entrada === "object" ? entrada : {}) as Record<string, unknown>;
+  const nombre = typeof e.nombre === "string" ? e.nombre.trim() : "";
+  if (nombre.length < 1 || nombre.length > 80) return { ok: false, errores: ["El nombre de la marca debe tener entre 1 y 80 caracteres"] };
+  return { ok: true, valor: { nombre } };
+}

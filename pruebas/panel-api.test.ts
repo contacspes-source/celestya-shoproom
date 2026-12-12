@@ -161,3 +161,47 @@ describe("POST /panel/api/productos", () => {
     expect((await pedir("/panel/api/productos")).status).toBe(405);
   });
 });
+
+describe("POST /panel/api/categorias y /panel/api/marcas", () => {
+  const post = (ruta: string, cuerpo: unknown, headers: Record<string, string> = { Origin: ORIGEN, "Content-Type": "application/json" }) =>
+    pedir(ruta, { method: "POST", headers, body: JSON.stringify(cuerpo) });
+
+  test("crea una categoría con clave automática y al final del orden", async () => {
+    const r = await post("/panel/api/categorias", { nombre: "  Perfumes y Lociones " });
+    expect(r.status).toBe(201);
+    const { id } = (await r.json()) as { id: number };
+    expect(db.prepare("select clave, nombre, orden, publicado from categoria where id = ?").get(id)).toEqual({
+      clave: "perfumes-y-lociones",
+      nombre: "Perfumes y Lociones",
+      orden: 2,
+      publicado: 1,
+    });
+  });
+
+  test("categoría repetida → 409 con mensaje claro", async () => {
+    const r = await post("/panel/api/categorias", { nombre: "Tenis" });
+    expect(r.status).toBe(409);
+    expect(((await r.json()) as { error: string }).error).toBe("Ya existe una categoría con la clave «tenis»");
+  });
+
+  test("categoría sin nombre → 400", async () => {
+    expect((await post("/panel/api/categorias", { nombre: " " })).status).toBe(400);
+  });
+
+  test("crea una marca y rechaza repetidas sin importar mayúsculas", async () => {
+    const r = await post("/panel/api/marcas", { nombre: "Coach" });
+    expect(r.status).toBe(201);
+    const repetida = await post("/panel/api/marcas", { nombre: "NIKE" });
+    expect(repetida.status).toBe(409);
+    expect(((await repetida.json()) as { error: string }).error).toBe("La marca «NIKE» ya existe");
+  });
+
+  test("marca sin nombre → 400", async () => {
+    expect((await post("/panel/api/marcas", {})).status).toBe(400);
+  });
+
+  test.each(["/panel/api/categorias", "/panel/api/marcas"])("%s: protección CSRF y solo POST", async (ruta) => {
+    expect((await post(ruta, { nombre: "X" }, { Origin: "https://malo.ejemplo", "Content-Type": "application/json" })).status).toBe(403);
+    expect((await pedir(ruta)).status).toBe(405);
+  });
+});

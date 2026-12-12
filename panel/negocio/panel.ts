@@ -2,7 +2,7 @@
  * Reglas del panel: dinero, márgenes y armado del producto que se envía.
  * No sabe nada de HTML.
  */
-import { claveDesde, validarProductoNuevo, type Resultado } from "../../compartido/producto";
+import { claveDesde, validarCategoriaNueva, validarMarcaNueva, validarProductoNuevo, type Resultado } from "../../compartido/producto";
 import type { CatalogoPanel, Modo, ProductoNuevo, ProductoPanel } from "../../compartido/tipos";
 import { repositorioPanel, type RepositorioPanel, type RespuestaAlta } from "../datos/repositorio-panel";
 
@@ -100,12 +100,26 @@ export const nombreDe = (lista: { id: number; nombre: string }[], id: number | n
 
 export async function guardarProducto(f: FormularioProducto, repo: RepositorioPanel = repositorioPanel): Promise<RespuestaAlta> {
   const r = armarProducto(f);
-  if (!r.ok) return r;
+  return r.ok ? intentar(() => repo.crearProducto(r.valor)) : r;
+}
+
+/** Manda un alta al repositorio; si no hay red, devuelve un mensaje en vez de tronar. */
+async function intentar(alta: () => Promise<RespuestaAlta>): Promise<RespuestaAlta> {
   try {
-    return await repo.crearProducto(r.valor);
+    return await alta();
   } catch {
     return { ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] };
   }
+}
+
+export async function guardarCategoria(nombre: string, repo: RepositorioPanel = repositorioPanel): Promise<RespuestaAlta> {
+  const r = validarCategoriaNueva({ nombre });
+  return r.ok ? intentar(() => repo.crearCategoria(r.valor.nombre)) : r;
+}
+
+export async function guardarMarca(nombre: string, repo: RepositorioPanel = repositorioPanel): Promise<RespuestaAlta> {
+  const r = validarMarcaNueva({ nombre });
+  return r.ok ? intentar(() => repo.crearMarca(r.valor.nombre)) : r;
 }
 
 export const obtenerCatalogo = (repo: RepositorioPanel = repositorioPanel): Promise<CatalogoPanel> => repo.catalogo();

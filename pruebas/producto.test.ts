@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { claveDesde, validarProductoNuevo } from "../compartido/producto";
+import { claveDesde, validarCategoriaNueva, validarMarcaNueva, validarProductoNuevo } from "../compartido/producto";
 
 const valido = (extra: Record<string, unknown> = {}) => ({
   nombre: "  Tenis Nike Air Max 90 ",
@@ -98,5 +98,18 @@ describe("validarProductoNuevo", () => {
   test("junta todos los errores, no solo el primero", () => {
     const r = validarProductoNuevo({ nombre: "", modo: "x", variantes: [] });
     expect(!r.ok && r.errores.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("validarCategoriaNueva y validarMarcaNueva", () => {
+  test("categoría: limpia el nombre y saca la clave", () => {
+    expect(validarCategoriaNueva({ nombre: " Ropa de Niña " })).toEqual({ ok: true, valor: { nombre: "Ropa de Niña", clave: "ropa-de-nina" } });
+    expect(validarCategoriaNueva({ nombre: "" }).ok).toBe(false);
+    expect(validarCategoriaNueva({ nombre: "!!!" }).ok).toBe(false);
+    expect(validarCategoriaNueva(null).ok).toBe(false);
+  });
+  test("marca: 1 a 80 caracteres", () => {
+    expect(validarMarcaNueva({ nombre: " Coach " })).toEqual({ ok: true, valor: { nombre: "Coach" } });
+    expect(validarMarcaNueva({ nombre: "x".repeat(81) }).ok).toBe(false);
   });
 });
