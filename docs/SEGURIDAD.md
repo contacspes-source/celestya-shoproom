@@ -80,11 +80,22 @@ Si algún día cambias el widget, cambia **las dos llaves juntas**.
 
 ### 3.4 Panel (Fase 3)
 
-- [ ] Cloudflare **Zero Trust → Access → Applications**: proteger
-  `/panel` y `/panel/api/*`, permitiendo solo tu correo (código por
-  correo). Gratis hasta 50 personas.
-- [ ] El Worker revisa, en cada ruta del panel, la firma que pone Access
-  (`Cf-Access-Jwt-Assertion`); sin ella responde 401.
+- [ ] Cloudflare **Zero Trust → Access → Applications → Add an
+  application → Self-hosted**. Dominio `celestya-shoproom.com`, ruta
+  `panel` (cubre `/panel` y todo lo de abajo, incluida `/panel/api/…`).
+  Repetir para `www.celestya-shoproom.com`. Política **Allow** con solo
+  tu correo; inicio de sesión con código por correo (*One-time PIN*).
+  Gratis hasta 50 personas.
+- [ ] Copiar dos valores **públicos** a `wrangler.jsonc` → `vars`:
+  `ACCESS_EQUIPO` (tu *team domain*,
+  `https://<equipo>.cloudflareaccess.com`) y `ACCESS_AUD` (el
+  *Application Audience (AUD) Tag* de la aplicación, 64 caracteres).
+- [x] El Worker revisa en cada ruta del panel el pase que pone Access
+  (`Cf-Access-Jwt-Assertion`): firma RS256 con las llaves de tu equipo,
+  emisor, AUD y vigencia (`worker/acceso.ts`). Sin pase válido responde
+  **403**; sin `ACCESS_EQUIPO`/`ACCESS_AUD` responde **503**. Así, aunque
+  alguien llegue por `*.workers.dev` (donde Access no está), la puerta
+  sigue cerrada.
 
 ### 3.5 Fotos (cuando haya productos)
 

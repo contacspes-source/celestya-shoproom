@@ -6,11 +6,15 @@
  *
  *   /api/catalogo → productos publicados con sus variantes, leídos de la
  *                   vista catalogo_publico de la base D1 (sin costos).
+ *   /panel/…      → el panel de administración (páginas y /panel/api/…).
+ *                   Solo pasa quien trae un pase válido de Cloudflare
+ *                   Access (ver acceso.ts); si no, se cierra la puerta.
  *
  * Este archivo es el ÚNICO lugar que habla con la base. Las rutas
  * públicas solo leen.
  */
 import type { ProductoPublico } from "../compartido/tipos";
+import { llavesDeAccess, paseDe, verificarPase, type ConfigAcceso, type ObtenerLlaves } from "./acceso";
 
 /** Lo mínimo de D1 que usamos (así las pruebas pueden usar una base falsa). */
 export interface BaseD1 {
@@ -20,6 +24,10 @@ export interface BaseD1 {
 export interface Entorno {
   DB: BaseD1;
   ASSETS: { fetch(peticion: Request): Promise<Response> };
+  /** Equipo de Cloudflare Access, p. ej. https://celestya.cloudflareaccess.com (no es secreto). */
+  ACCESS_EQUIPO?: string;
+  /** AUD de la aplicación del panel en Access (no es secreto). */
+  ACCESS_AUD?: string;
 }
 
 /** Una fila de la vista catalogo_publico. */
@@ -77,8 +85,49 @@ export function agrupar(filas: FilaCatalogo[]): ProductoPublico[] {
   return [...productos.values()];
 }
 
-export async function manejar(peticion: Request, entorno: Entorno): Promise<Response> {
+/** Lee la configuración de Access; null si falta o no tiene la forma esperada. */
+export function configAcceso(entorno: Entorno): ConfigAcceso | null {
+  const equipo = entorno.ACCESS_EQUIPO?.trim().replace(/\/+$/, "") ?? "";
+  const aud = entorno.ACCESS_AUD?.trim() ?? "";
+  // solo un equipo de Access real: así nunca le pedimos llaves a otro sitio
+  if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(equipo) || !/^[a-f0-9]{64}$/.test(aud)) return null;
+  return { equipo, aud };
+}
+
+const esPanel = (ruta: string) => ruta === "/panel" || ruta.startsWith("/panel/");
+
+/** Nada del panel se guarda en caché (ni en Cloudflare ni en el navegador). */
+const SIN_CACHE = { "Cache-Control": "no-store" };
+
+async function manejarPanel(peticion: Request, entorno: Entorno, ruta: string, obtenerLlaves: ObtenerLlaves): Promise<Response> {
+  const config = configAcceso(entorno);
+  if (!config) {
+    console.error("panel: falta configurar ACCESS_EQUIPO / ACCESS_AUD");
+    return json({ error: "El panel aún no está configurado" }, 503, SIN_CACHE);
+  }
+  const usuario = await verificarPase(paseDe(peticion), config, obtenerLlaves);
+  if (!usuario) return json({ error: "No autorizado" }, 403, SIN_CACHE);
+
+  if (ruta === "/panel/api/yo") {
+    if (peticion.method !== "GET") return json({ error: "Método no permitido" }, 405, { Allow: "GET", ...SIN_CACHE });
+    return json({ correo: usuario.correo }, 200, SIN_CACHE);
+  }
+  if (ruta.startsWith("/panel/api/")) return json({ error: "No existe" }, 404, SIN_CACHE);
+
+  // páginas del panel: archivos estáticos, pero solo después de pasar el candado
+  const respuesta = await entorno.ASSETS.fetch(peticion);
+  const copia = new Response(respuesta.body, respuesta);
+  copia.headers.set("Cache-Control", "no-store");
+  return copia;
+}
+
+export async function manejar(
+  peticion: Request,
+  entorno: Entorno,
+  obtenerLlaves: ObtenerLlaves = llavesDeAccess,
+): Promise<Response> {
   const url = new URL(peticion.url);
+  if (esPanel(url.pathname)) return manejarPanel(peticion, entorno, url.pathname, obtenerLlaves);
   if (!url.pathname.startsWith("/api/")) return entorno.ASSETS.fetch(peticion);
 
   if (url.pathname === "/api/catalogo") {
