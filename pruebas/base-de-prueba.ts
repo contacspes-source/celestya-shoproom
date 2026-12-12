@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { BaseD1 } from "../worker/manejador";
+import type { BaseD1, Sentencia } from "../worker/manejador";
 
 const CARPETA = join(__dirname, "..", "basedatos", "migraciones");
 
@@ -18,10 +18,54 @@ export function sqliteConMigraciones(): DatabaseSync {
   return db;
 }
 
+/** Sentencia falsa: guarda el SQL y los valores; corre al pedir resultados. */
+class SentenciaFalsa implements Sentencia {
+  constructor(
+    private readonly db: DatabaseSync,
+    readonly sql: string,
+    readonly valores: unknown[] = [],
+  ) {}
+  bind(...valores: unknown[]): Sentencia {
+    return new SentenciaFalsa(this.db, this.sql, valores);
+  }
+  async all<T>() {
+    return { results: this.db.prepare(this.sql).all(...(this.valores as never[])) as T[] };
+  }
+  correr() {
+    return this.db.prepare(this.sql).run(...(this.valores as never[]));
+  }
+}
+
 export function comoD1(db: DatabaseSync): BaseD1 {
   return {
-    prepare: (sql) => ({
-      all: async <T>() => ({ results: db.prepare(sql).all() as T[] }),
-    }),
+    prepare: (sql) => new SentenciaFalsa(db, sql),
+    // igual que D1: todo en una transacción; si una falla, no queda nada
+    batch: async (sentencias) => {
+      db.exec("begin");
+      try {
+        const r = sentencias.map((s) => (s as SentenciaFalsa).correr());
+        db.exec("commit");
+        return r;
+      } catch (e) {
+        db.exec("rollback");
+        throw e;
+      }
+    },
+  };
+}
+
+/** Una base que falla en todo (para probar qué ve el usuario cuando D1 se cae). */
+export function baseQueFalla(mensaje = "D1_ERROR: falla simulada"): BaseD1 {
+  const sentencia: Sentencia = {
+    bind: () => sentencia,
+    all: async () => {
+      throw new Error(mensaje);
+    },
+  };
+  return {
+    prepare: () => sentencia,
+    batch: async () => {
+      throw new Error(mensaje);
+    },
   };
 }

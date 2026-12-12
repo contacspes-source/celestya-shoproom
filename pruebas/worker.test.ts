@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import type { ProductoPublico } from "../compartido/tipos";
 import { manejar, type Entorno } from "../worker/manejador";
-import { comoD1, sqliteConMigraciones } from "./base-de-prueba";
+import { baseQueFalla, comoD1, sqliteConMigraciones } from "./base-de-prueba";
 
 const ORIGEN = "https://celestya-shoproom.com";
 let entorno: Entorno;
@@ -77,13 +77,7 @@ describe("/api/catalogo", () => {
   });
 
   test("si la base falla responde 503 sin mostrar el error interno", async () => {
-    entorno.DB = {
-      prepare: () => ({
-        all: async () => {
-          throw new Error("D1_ERROR: no such table: catalogo_publico");
-        },
-      }),
-    };
+    entorno.DB = baseQueFalla("D1_ERROR: no such table: catalogo_publico");
     const original = console.error;
     console.error = () => {};
     const r = await pedir("/api/catalogo");
