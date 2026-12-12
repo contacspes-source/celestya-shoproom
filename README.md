@@ -1,7 +1,8 @@
 # Celestya Shoproom
 
 Tienda de productos traídos de EE. UU. a México.
-Sitio: https://celestya-shoproom.contacspes.workers.dev
+Sitio: https://celestya-shoproom.com
+(también responde en https://celestya-shoproom.contacspes.workers.dev)
 
 ## Estructura
 
