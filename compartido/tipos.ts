@@ -23,3 +23,84 @@ export interface ProductoPublico {
   marca: string | null;
   variantes: VariantePublica[];
 }
+
+// ---------------------------------------------------------------
+// Panel de administración (solo viaja detrás del candado de Access).
+// Aquí SÍ van costos y enlaces de compra.
+// ---------------------------------------------------------------
+
+export type Modo = "existencia" | "encargo";
+
+export interface Categoria {
+  id: number;
+  clave: string;
+  nombre: string;
+  orden: number;
+  publicado: boolean;
+}
+
+export interface Marca {
+  id: number;
+  nombre: string;
+}
+
+/** Variante con su costo, como la ve el panel. */
+export interface VariantePanel {
+  id: number;
+  nombre: string;
+  sku: string | null;
+  upc: string | null;
+  precioCentavos: number;
+  /** null si todavía no se ha capturado */
+  costoCentavos: number | null;
+  enlaceOrigen: string | null;
+  disponible: boolean;
+  orden: number;
+}
+
+/** Producto completo (publicado o no), como lo ve el panel. */
+export interface ProductoPanel {
+  id: number;
+  clave: string;
+  nombre: string;
+  descripcion: string | null;
+  modo: Modo;
+  foto: string | null;
+  pesoGramos: number | null;
+  publicado: boolean;
+  categoriaId: number;
+  marcaId: number | null;
+  actualizadoEn: string;
+  variantes: VariantePanel[];
+}
+
+/** Lo que el panel recibe al abrir: todo el catálogo con costos. */
+export interface CatalogoPanel {
+  categorias: Categoria[];
+  marcas: Marca[];
+  productos: ProductoPanel[];
+}
+
+/** Una variante nueva, tal como la manda el formulario. */
+export interface VarianteNueva {
+  nombre: string;
+  sku: string | null;
+  upc: string | null;
+  precioCentavos: number;
+  costoCentavos: number;
+  enlaceOrigen: string | null;
+  disponible: boolean;
+}
+
+/** Un producto nuevo con sus variantes, tal como lo manda el formulario. */
+export interface ProductoNuevo {
+  nombre: string;
+  clave: string;
+  descripcion: string | null;
+  modo: Modo;
+  pesoGramos: number | null;
+  publicado: boolean;
+  categoriaId: number;
+  marcaId: number | null;
+  variantes: VarianteNueva[];
+}

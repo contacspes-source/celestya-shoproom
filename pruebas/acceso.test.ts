@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import { verificarPase, type ConfigAcceso, type LlavePublica } from "../worker/acceso";
 import { configAcceso, manejar, type Entorno } from "../worker/manejador";
+import { comoD1, sqliteConMigraciones } from "./base-de-prueba";
 
 // Simulamos Cloudflare Access: creamos un par de llaves RSA, publicamos la
 // pública como lo haría Access y firmamos pases con la privada.
@@ -127,7 +128,7 @@ describe("configAcceso", () => {
 describe("/panel en el Worker", () => {
   let assets: string[];
   const entorno = (config: Partial<Entorno> = { ACCESS_EQUIPO: EQUIPO, ACCESS_AUD: AUD }): Entorno => ({
-    DB: { prepare: () => ({ all: async () => ({ results: [] }) }) },
+    DB: comoD1(sqliteConMigraciones()),
     ASSETS: {
       fetch: async (p) => {
         assets.push(new URL(p.url).pathname);
@@ -184,6 +185,9 @@ describe("/panel en el Worker", () => {
     const pase = await paseDeAhora();
     expect((await pedir("/panel/api/yo", { pase, metodo: "POST" })).status).toBe(405);
     expect((await pedir("/panel/api/nada", { pase })).status).toBe(404);
+    // y la API del panel también queda detrás del candado
+    expect((await pedir("/panel/api/catalogo")).status).toBe(403);
+    expect((await pedir("/panel/api/catalogo", { pase })).status).toBe(200);
   });
 
   test("rutas parecidas que no son el panel no pasan por el candado", async () => {

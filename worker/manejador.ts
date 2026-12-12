@@ -14,11 +14,20 @@
  * públicas solo leen.
  */
 import type { ProductoPublico } from "../compartido/tipos";
+import { manejarApiPanel } from "./panel";
 import { llavesDeAccess, paseDe, verificarPase, type ConfigAcceso, type ObtenerLlaves } from "./acceso";
+
+/** Una sentencia de D1 (lo mínimo que usamos). */
+export interface Sentencia {
+  bind(...valores: unknown[]): Sentencia;
+  all<T = unknown>(): Promise<{ results: T[] }>;
+}
 
 /** Lo mínimo de D1 que usamos (así las pruebas pueden usar una base falsa). */
 export interface BaseD1 {
-  prepare(sql: string): { all<T = unknown>(): Promise<{ results: T[] }> };
+  prepare(sql: string): Sentencia;
+  /** Corre varias sentencias como una transacción: o todas, o ninguna. */
+  batch(sentencias: Sentencia[]): Promise<unknown[]>;
 }
 
 export interface Entorno {
@@ -112,7 +121,7 @@ async function manejarPanel(peticion: Request, entorno: Entorno, ruta: string, o
     if (peticion.method !== "GET") return json({ error: "Método no permitido" }, 405, { Allow: "GET", ...SIN_CACHE });
     return json({ correo: usuario.correo }, 200, SIN_CACHE);
   }
-  if (ruta.startsWith("/panel/api/")) return json({ error: "No existe" }, 404, SIN_CACHE);
+  if (ruta.startsWith("/panel/api/")) return manejarApiPanel(peticion, entorno.DB, ruta);
 
   // páginas del panel: archivos estáticos, pero solo después de pasar el candado
   const respuesta = await entorno.ASSETS.fetch(peticion);
