@@ -14,11 +14,12 @@
     // /panel pasa primero por el Worker para revisar el pase de Access
     "run_worker_first": ["/api/*", "/panel", "/panel/*"]
   },
-  // Cloudflare Access (candado del panel). Ninguno es secreto. Mientras
-  // estén vacíos, el panel responde "aún no está configurado".
+  // Cloudflare Access (candado del panel): tu equipo y el AUD de la
+  // aplicación "Panel Celestya". Ninguno es secreto: sin una sesión de
+  // Access válida no sirven de nada. Si se vacían, el panel se cierra.
   "vars": {
-    "ACCESS_EQUIPO": "",
-    "ACCESS_AUD": ""
+    "ACCESS_EQUIPO": "https://contacspes.cloudflareaccess.com",
+    "ACCESS_AUD": "02df560b38a2a22523af607ba3c53913681a93323253afbd5e6b68ec0a35f258"
   },
   // La base de datos. El ID no es secreto: sin acceso a la cuenta de
   // Cloudflare no sirve de nada.

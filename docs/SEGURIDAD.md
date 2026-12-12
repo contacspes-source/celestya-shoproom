@@ -80,13 +80,13 @@ Si algún día cambias el widget, cambia **las dos llaves juntas**.
 
 ### 3.4 Panel (Fase 3)
 
-- [ ] Cloudflare **Zero Trust → Access → Applications → Add an
+- [x] Cloudflare **Zero Trust → Access → Applications → Add an
   application → Self-hosted**. Dominio `celestya-shoproom.com`, ruta
   `panel` (cubre `/panel` y todo lo de abajo, incluida `/panel/api/…`).
   Repetir para `www.celestya-shoproom.com`. Política **Allow** con solo
   tu correo; inicio de sesión con código por correo (*One-time PIN*).
   Gratis hasta 50 personas.
-- [ ] Copiar dos valores **públicos** a `wrangler.jsonc` → `vars`:
+- [x] Copiar dos valores **públicos** a `wrangler.jsonc` → `vars`:
   `ACCESS_EQUIPO` (tu *team domain*,
   `https://<equipo>.cloudflareaccess.com`) y `ACCESS_AUD` (el
   *Application Audience (AUD) Tag* de la aplicación, 64 caracteres).
