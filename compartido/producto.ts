@@ -87,7 +87,9 @@ export function validarProductoNuevo(entrada: unknown): Resultado<ProductoNuevo>
         errores.push(`Variante ${n}: el enlace de compra debe empezar con https://`);
       }
 
+      if (v.id !== undefined && v.id !== null && !esEnteroPositivo(v.id)) errores.push(`Variante ${n}: el identificador no es válido`);
       variantes.push({
+        ...(esEnteroPositivo(v.id) ? { id: v.id } : {}),
         nombre: vNombre,
         sku,
         upc,

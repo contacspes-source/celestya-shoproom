@@ -84,3 +84,6 @@ textarea { min-height: 5rem; resize: vertical; }
 .mensaje-chico { margin: 0; font-size: .85rem; }
 .mensaje-chico.error { color: var(--rojo); }
 .mensaje-chico.ok { color: var(--verde); }
+
+.enlace-producto { color: inherit; text-decoration: none; }
+.enlace-producto:hover, .enlace-producto:focus-visible { text-decoration: underline; color: var(--azul-texto); }

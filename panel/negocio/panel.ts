@@ -24,6 +24,12 @@ export function aCentavos(texto: string): number {
   return Number(enteros) * 100 + Number(decimales.padEnd(2, "0"));
 }
 
+/** Centavos → texto para un campo del formulario: 129900 → "1299"; 129990 → "1299.90". */
+export function aTextoPesos(centavos: number | null): string {
+  if (centavos === null) return "";
+  return centavos % 100 === 0 ? String(centavos / 100) : (centavos / 100).toFixed(2);
+}
+
 /** Ganancia sobre el precio, en %: precio 200, costo 150 → 25. null si no se puede calcular. */
 export function margen(precioCentavos: number, costoCentavos: number | null): number | null {
   if (costoCentavos === null || !Number.isFinite(precioCentavos) || !Number.isFinite(costoCentavos) || precioCentavos <= 0) return null;
@@ -60,6 +66,8 @@ export interface FormularioProducto {
   pesoGramos: string;
   publicado: boolean;
   variantes: {
+    /** id de la variante si ya existía (al editar); vacío si es nueva */
+    id: string;
     nombre: string;
     precio: string;
     costo: string;
@@ -83,6 +91,7 @@ export function armarProducto(f: FormularioProducto): Resultado<ProductoNuevo> {
     pesoGramos: entero(f.pesoGramos),
     publicado: f.publicado,
     variantes: f.variantes.map((v) => ({
+      ...(v.id ? { id: Number(v.id) } : {}),
       nombre: v.nombre,
       precioCentavos: aCentavos(v.precio),
       costoCentavos: aCentavos(v.costo),
@@ -94,13 +103,39 @@ export function armarProducto(f: FormularioProducto): Resultado<ProductoNuevo> {
   });
 }
 
+/** El formulario lleno con un producto que ya existe (para editarlo). */
+export function formularioDe(p: ProductoPanel): FormularioProducto {
+  return {
+    nombre: p.nombre,
+    clave: p.clave,
+    categoriaId: String(p.categoriaId),
+    marcaId: p.marcaId === null ? "" : String(p.marcaId),
+    modo: p.modo,
+    descripcion: p.descripcion ?? "",
+    pesoGramos: p.pesoGramos === null ? "" : String(p.pesoGramos),
+    publicado: p.publicado,
+    variantes: p.variantes.map((v) => ({
+      id: String(v.id),
+      nombre: v.nombre,
+      precio: aTextoPesos(v.precioCentavos),
+      costo: aTextoPesos(v.costoCentavos),
+      enlaceOrigen: v.enlaceOrigen ?? "",
+      sku: v.sku ?? "",
+      upc: v.upc ?? "",
+      disponible: v.disponible,
+    })),
+  };
+}
+
 /** Busca el nombre de una categoría o marca por id. */
 export const nombreDe = (lista: { id: number; nombre: string }[], id: number | null): string =>
   id === null ? "" : (lista.find((x) => x.id === id)?.nombre ?? "");
 
-export async function guardarProducto(f: FormularioProducto, repo: RepositorioPanel = repositorioPanel): Promise<RespuestaAlta> {
+/** Guarda el formulario: alta si no hay id, edición si lo hay. */
+export async function guardarProducto(f: FormularioProducto, id: number | null = null, repo: RepositorioPanel = repositorioPanel): Promise<RespuestaAlta> {
   const r = armarProducto(f);
-  return r.ok ? intentar(() => repo.crearProducto(r.valor)) : r;
+  if (!r.ok) return r;
+  return intentar(() => (id === null ? repo.crearProducto(r.valor) : repo.editarProducto(id, r.valor)));
 }
 
 /** Manda un alta al repositorio; si no hay red, devuelve un mensaje en vez de tronar. */

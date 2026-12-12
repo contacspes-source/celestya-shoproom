@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { CatalogoPanel, ProductoNuevo, ProductoPanel } from "../compartido/tipos";
 import type { RepositorioPanel } from "../panel/datos/repositorio-panel";
-import { aCentavos, armarProducto, guardarCategoria, guardarMarca, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
+import { aCentavos, aTextoPesos, armarProducto, formularioDe, guardarCategoria, guardarMarca, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
 
 describe("aCentavos", () => {
   test.each([
@@ -76,7 +76,7 @@ const formulario = (cambios: Partial<FormularioProducto> = {}): FormularioProduc
   descripcion: "",
   pesoGramos: "350",
   publicado: true,
-  variantes: [{ nombre: "100 ml", precio: "1,899", costo: "1,100.50", enlaceOrigen: "", sku: "", upc: "", disponible: true }],
+  variantes: [{ id: "", nombre: "100 ml", precio: "1,899", costo: "1,100.50", enlaceOrigen: "", sku: "", upc: "", disponible: true }],
   ...cambios,
 });
 
@@ -99,7 +99,7 @@ describe("armarProducto", () => {
   });
 
   test("avisa con mensajes claros si faltan datos", () => {
-    const r = armarProducto(formulario({ categoriaId: "", pesoGramos: "1.5", variantes: [{ nombre: "U", precio: "", costo: "abc", enlaceOrigen: "", sku: "", upc: "", disponible: true }] }));
+    const r = armarProducto(formulario({ categoriaId: "", pesoGramos: "1.5", variantes: [{ id: "", nombre: "U", precio: "", costo: "abc", enlaceOrigen: "", sku: "", upc: "", disponible: true }] }));
     expect(r.ok).toBe(false);
     expect(!r.ok && r.errores).toEqual(
       expect.arrayContaining(["Elige una categoría", "El peso debe ser un número entero de gramos", "Variante 1: el precio debe ser mayor que cero", "Variante 1: el costo no es válido"]),
@@ -112,26 +112,27 @@ describe("guardarProducto", () => {
     yo: async () => ({ correo: "a@b.c" }),
     catalogo: async () => ({ categorias: [], marcas: [], productos: [] }) as CatalogoPanel,
     crearProducto: crear,
+    editarProducto: (_id, p) => crear(p),
     crearCategoria: async () => ({ ok: true, id: 1 }),
     crearMarca: async () => ({ ok: true, id: 1 }),
   });
 
   test("no envía nada si el formulario tiene errores", async () => {
     let enviados = 0;
-    const r = await guardarProducto(formulario({ nombre: "" }), repo(async () => (enviados++, { ok: true, id: 1 })));
+    const r = await guardarProducto(formulario({ nombre: "" }), null, repo(async () => (enviados++, { ok: true, id: 1 })));
     expect(r.ok).toBe(false);
     expect(enviados).toBe(0);
   });
 
   test("envía el producto limpio y devuelve la respuesta del Worker", async () => {
     let recibido: ProductoNuevo | null = null;
-    const r = await guardarProducto(formulario(), repo(async (p) => ((recibido = p), { ok: false, errores: ["Ya existe"] })));
+    const r = await guardarProducto(formulario(), null, repo(async (p) => ((recibido = p), { ok: false, errores: ["Ya existe"] })));
     expect(recibido!.clave).toBe("perfume-arbol");
     expect(r).toEqual({ ok: false, errores: ["Ya existe"] });
   });
 
   test("sin conexión devuelve un mensaje, no un error", async () => {
-    const r = await guardarProducto(formulario(), repo(async () => Promise.reject(new Error("offline"))));
+    const r = await guardarProducto(formulario(), null, repo(async () => Promise.reject(new Error("offline"))));
     expect(r).toEqual({ ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] });
   });
 });
@@ -141,6 +142,7 @@ describe("guardarCategoria y guardarMarca", () => {
     yo: async () => ({ correo: "a@b.c" }),
     catalogo: async () => ({ categorias: [], marcas: [], productos: [] }),
     crearProducto: async () => ({ ok: true, id: 1 }),
+    editarProducto: async () => ({ ok: true, id: 1 }),
     crearCategoria: async () => ({ ok: true, id: 7 }),
     crearMarca: async () => Promise.reject(new Error("offline")),
   };
@@ -158,5 +160,39 @@ describe("guardarCategoria y guardarMarca", () => {
   });
   test("sin conexión devuelve un mensaje", async () => {
     expect(await guardarMarca("Coach", base)).toEqual({ ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] });
+  });
+});
+
+describe("editar", () => {
+  test("aTextoPesos", () => {
+    expect(aTextoPesos(129900)).toBe("1299");
+    expect(aTextoPesos(129990)).toBe("1299.90");
+    expect(aTextoPesos(5)).toBe("0.05");
+    expect(aTextoPesos(null)).toBe("");
+  });
+
+  test("formularioDe → armarProducto devuelve el mismo producto, con ids de variante", () => {
+    const p = producto({ marcaId: 3, pesoGramos: 500, publicado: true, descripcion: "Hola" });
+    const r = armarProducto(formularioDe(p));
+    expect(r.ok && r.valor).toMatchObject({ nombre: "X", clave: "x", marcaId: 3, pesoGramos: 500, publicado: true, descripcion: "Hola" });
+    expect(r.ok && r.valor.variantes.map((v) => [v.id, v.precioCentavos, v.costoCentavos])).toEqual([
+      [1, 20000, 15000],
+      [2, 30000, 15000],
+    ]);
+  });
+
+  test("guardarProducto con id llama a editar, sin id llama a crear", async () => {
+    const llamadas: string[] = [];
+    const repo: RepositorioPanel = {
+      yo: async () => ({ correo: "" }),
+      catalogo: async () => ({ categorias: [], marcas: [], productos: [] }),
+      crearProducto: async () => (llamadas.push("crear"), { ok: true, id: 1 }),
+      editarProducto: async (id) => (llamadas.push(`editar ${id}`), { ok: true, id }),
+      crearCategoria: async () => ({ ok: true, id: 1 }),
+      crearMarca: async () => ({ ok: true, id: 1 }),
+    };
+    await guardarProducto(formulario(), null, repo);
+    await guardarProducto(formulario(), 9, repo);
+    expect(llamadas).toEqual(["crear", "editar 9"]);
   });
 });

@@ -4,13 +4,15 @@
  *
  *   #/          → lista de productos
  *   #/nuevo     → formulario de producto nuevo
+ *   #/editar/7  → el mismo formulario, lleno con el producto 7
  *   #/catalogo  → categorías y marcas
  */
 import { h } from "../../compartido/dom";
-import type { CatalogoPanel } from "../../compartido/tipos";
+import type { CatalogoPanel, ProductoPanel } from "../../compartido/tipos";
 import {
   aCentavos,
   claveDesde,
+  formularioDe,
   guardarCategoria,
   guardarMarca,
   guardarProducto,
@@ -51,7 +53,7 @@ function vistaLista(c: CatalogoPanel) {
       h(
         "div",
         null,
-        h("h2", null, p.nombre, h("span", { clase: `estado estado-${p.publicado ? "publicado" : "oculto"}` }, p.publicado ? "Publicado" : "Oculto")),
+        h("h2", null, h("a", { href: `#/editar/${p.id}`, clase: "enlace-producto" }, p.nombre), h("span", { clase: `estado estado-${p.publicado ? "publicado" : "oculto"}` }, p.publicado ? "Publicado" : "Oculto")),
         h(
           "div",
           { clase: "detalle" },
@@ -72,14 +74,16 @@ function campo(etiqueta: string, control: HTMLElement, ayuda?: string) {
   return h("label", null, etiqueta, control, ayuda ? h("span", { clase: "ayuda" }, ayuda) : null);
 }
 
-function filaVariante(lista: HTMLElement, inicial: { nombre?: string } = {}) {
+type VarianteFormulario = FormularioProducto["variantes"][number];
+
+function filaVariante(lista: HTMLElement, inicial: Partial<VarianteFormulario> = {}) {
   const nombre = h("input", { name: "v-nombre", required: true, maxlength: 80, value: inicial.nombre ?? "", placeholder: "Talla M · Negro" });
-  const precio = h("input", { name: "v-precio", required: true, inputmode: "decimal", placeholder: "1,299" });
-  const costo = h("input", { name: "v-costo", required: true, inputmode: "decimal", placeholder: "850" });
-  const enlace = h("input", { name: "v-enlace", type: "url", placeholder: "https://…" });
-  const sku = h("input", { name: "v-sku", maxlength: 60 });
-  const upc = h("input", { name: "v-upc", inputmode: "numeric", maxlength: 14 });
-  const disponible = h("input", { name: "v-disponible", type: "checkbox", checked: true });
+  const precio = h("input", { name: "v-precio", required: true, inputmode: "decimal", placeholder: "1,299", value: inicial.precio ?? "" });
+  const costo = h("input", { name: "v-costo", required: true, inputmode: "decimal", placeholder: "850", value: inicial.costo ?? "" });
+  const enlace = h("input", { name: "v-enlace", type: "url", placeholder: "https://…", value: inicial.enlaceOrigen ?? "" });
+  const sku = h("input", { name: "v-sku", maxlength: 60, value: inicial.sku ?? "" });
+  const upc = h("input", { name: "v-upc", inputmode: "numeric", maxlength: 14, value: inicial.upc ?? "" });
+  const disponible = h("input", { name: "v-disponible", type: "checkbox", checked: inicial.disponible ?? true });
   const textoMargen = h("span", { clase: "margen", "aria-live": "polite" });
   const quitar = h("button", { type: "button", clase: "boton boton-secundario boton-chico" }, "Quitar");
 
@@ -93,7 +97,7 @@ function filaVariante(lista: HTMLElement, inicial: { nombre?: string } = {}) {
 
   const caja = h(
     "div",
-    { clase: "variante" },
+    { clase: "variante", "data-id": inicial.id ?? "" },
     h("div", { clase: "variante-cabeza" }, h("span", { clase: "numero" }), textoMargen, quitar),
     h(
       "div",
@@ -113,6 +117,7 @@ function filaVariante(lista: HTMLElement, inicial: { nombre?: string } = {}) {
   });
   lista.append(caja);
   numerar(lista);
+  actualizarMargen();
   return caja;
 }
 
@@ -130,6 +135,7 @@ function leerFormulario(form: HTMLFormElement): FormularioProducto {
   const variantes = [...form.querySelectorAll<HTMLElement>(".variante")].map((c) => {
     const v = (n: string) => (c.querySelector(`[name="${n}"]`) as HTMLInputElement).value;
     return {
+      id: c.dataset.id ?? "",
       nombre: v("v-nombre"),
       precio: v("v-precio"),
       costo: v("v-costo"),
@@ -152,8 +158,14 @@ function leerFormulario(form: HTMLFormElement): FormularioProducto {
   };
 }
 
-function vistaNuevo(c: CatalogoPanel) {
-  const titulo = h("div", { clase: "titulo" }, h("h1", null, "Nuevo producto"), h("a", { clase: "boton boton-secundario", href: "#/" }, "Volver"));
+function vistaFormulario(c: CatalogoPanel, existente: ProductoPanel | null = null) {
+  const inicial = existente ? formularioDe(existente) : null;
+  const titulo = h(
+    "div",
+    { clase: "titulo" },
+    h("h1", null, existente ? "Editar producto" : "Nuevo producto"),
+    h("a", { clase: "boton boton-secundario", href: "#/" }, "Volver"),
+  );
   if (c.categorias.length === 0) {
     return mostrar(
       titulo,
@@ -161,9 +173,10 @@ function vistaNuevo(c: CatalogoPanel) {
     );
   }
 
-  const nombre = h("input", { name: "nombre", required: true, maxlength: 120, placeholder: "Tenis Nike Air Max 90" });
-  const clave = h("input", { name: "clave", maxlength: 140, pattern: "[a-z0-9]+(-[a-z0-9]+)*", placeholder: "se llena sola" });
-  let claveEditada = false;
+  const nombre = h("input", { name: "nombre", required: true, maxlength: 120, placeholder: "Tenis Nike Air Max 90", value: inicial?.nombre ?? "" });
+  const clave = h("input", { name: "clave", maxlength: 140, pattern: "[a-z0-9]+(-[a-z0-9]+)*", placeholder: "se llena sola", value: inicial?.clave ?? "" });
+  // al editar, la clave no cambia sola (cambiarla cambia la dirección del producto)
+  let claveEditada = existente !== null;
   clave.addEventListener("input", () => (claveEditada = clave.value !== ""));
   nombre.addEventListener("input", () => {
     if (!claveEditada) clave.value = claveDesde(nombre.value);
@@ -173,23 +186,31 @@ function vistaNuevo(c: CatalogoPanel) {
     "select",
     { name: "categoria", required: true },
     h("option", { value: "" }, "Elige…"),
-    c.categorias.map((x) => h("option", { value: x.id }, x.nombre)),
+    c.categorias.map((x) => h("option", { value: x.id, selected: inicial?.categoriaId === String(x.id) }, x.nombre)),
   );
-  const marca = h("select", { name: "marca" }, h("option", { value: "" }, "Sin marca"), c.marcas.map((m) => h("option", { value: m.id }, m.nombre)));
+  const marca = h(
+    "select",
+    { name: "marca" },
+    h("option", { value: "" }, "Sin marca"),
+    c.marcas.map((m) => h("option", { value: m.id, selected: inicial?.marcaId === String(m.id) }, m.nombre)),
+  );
+  const enExistencia = inicial?.modo === "existencia";
   const modo = h(
     "div",
     { clase: "opciones", role: "radiogroup", "aria-label": "Modo de venta" },
-    h("label", { clase: "opcion" }, h("input", { type: "radio", name: "modo", value: "encargo", checked: true }), "Sobre pedido (anticipo 50 %)"),
-    h("label", { clase: "opcion" }, h("input", { type: "radio", name: "modo", value: "existencia" }), "En existencia"),
+    h("label", { clase: "opcion" }, h("input", { type: "radio", name: "modo", value: "encargo", checked: !enExistencia }), "Sobre pedido (anticipo 50 %)"),
+    h("label", { clase: "opcion" }, h("input", { type: "radio", name: "modo", value: "existencia", checked: enExistencia }), "En existencia"),
   );
 
   const variantes = h("div", { clase: "lista-variantes" });
   const agregar = h("button", { type: "button", clase: "boton boton-secundario" }, "+ Agregar variante");
   agregar.addEventListener("click", () => (filaVariante(variantes).querySelector("input") as HTMLInputElement).focus());
-  filaVariante(variantes, { nombre: "Único" });
+  if (inicial && inicial.variantes.length) for (const v of inicial.variantes) filaVariante(variantes, v);
+  else filaVariante(variantes, { nombre: "Único" });
 
   const errores = h("ul", { clase: "errores", role: "alert", hidden: true });
-  const guardar = h("button", { type: "submit", clase: "boton" }, "Guardar producto");
+  const textoGuardar = existente ? "Guardar cambios" : "Guardar producto";
+  const guardar = h("button", { type: "submit", clase: "boton" }, textoGuardar);
 
   const form = h(
     "form",
@@ -200,10 +221,10 @@ function vistaNuevo(c: CatalogoPanel) {
       null,
       h("legend", null, "Producto"),
       h("div", { clase: "campos" }, campo("Nombre", nombre), campo("Clave para la dirección", clave, "Minúsculas y guiones")),
-      h("div", { clase: "campos" }, campo("Categoría", categoria), campo("Marca", marca), campo("Peso (gramos)", h("input", { name: "peso", inputmode: "numeric" }), "Opcional, para envíos")),
+      h("div", { clase: "campos" }, campo("Categoría", categoria), campo("Marca", marca), campo("Peso (gramos)", h("input", { name: "peso", inputmode: "numeric", value: inicial?.pesoGramos ?? "" }), "Opcional, para envíos")),
       modo,
-      campo("Descripción", h("textarea", { name: "descripcion", maxlength: 2000 }), "Opcional"),
-      h("label", { clase: "opcion" }, h("input", { type: "checkbox", name: "publicado" }), "Publicar en la tienda al guardar"),
+      campo("Descripción", h("textarea", { name: "descripcion", maxlength: 2000 }, inicial?.descripcion ?? ""), "Opcional"),
+      h("label", { clase: "opcion" }, h("input", { type: "checkbox", name: "publicado", checked: inicial?.publicado ?? false }), existente ? "Publicado en la tienda" : "Publicar en la tienda al guardar"),
     ),
     h("fieldset", null, h("legend", null, "Variantes y precios"), variantes, h("div", null, agregar)),
     h("div", { clase: "acciones" }, h("a", { clase: "boton boton-secundario", href: "#/" }, "Cancelar"), guardar),
@@ -213,11 +234,11 @@ function vistaNuevo(c: CatalogoPanel) {
     e.preventDefault();
     guardar.disabled = true;
     guardar.textContent = "Guardando…";
-    const r = await guardarProducto(leerFormulario(form));
+    const r = await guardarProducto(leerFormulario(form), existente?.id ?? null);
     guardar.disabled = false;
-    guardar.textContent = "Guardar producto";
+    guardar.textContent = textoGuardar;
     if (r.ok) {
-      avisoExito = `Listo: «${nombre.value.trim()}» quedó guardado.`;
+      avisoExito = `Listo: «${nombre.value.trim()}» quedó ${existente ? "actualizado" : "guardado"}.`;
       catalogo = null;
       location.hash = "#/";
       return;
@@ -228,7 +249,7 @@ function vistaNuevo(c: CatalogoPanel) {
   });
 
   mostrar(titulo, form);
-  nombre.focus();
+  if (!existente) nombre.focus();
 }
 
 // -------------------------------------------------- categorías y marcas
@@ -290,12 +311,17 @@ async function dibujar() {
   } catch {
     return mostrar(h("p", { clase: "aviso" }, "No se pudo cargar el panel. Revisa tu conexión y recarga la página."));
   }
-  const ruta = location.hash === "#/nuevo" || location.hash === "#/catalogo" ? location.hash : "#/";
+  const editar = /^#\/editar\/(\d+)$/.exec(location.hash);
+  const ruta = editar ? "#/editar" : location.hash === "#/nuevo" || location.hash === "#/catalogo" ? location.hash : "#/";
   for (const a of document.querySelectorAll<HTMLAnchorElement>(".menu a")) {
-    if (a.getAttribute("href") === (ruta === "#/nuevo" ? "#/" : ruta)) a.setAttribute("aria-current", "page");
+    if (a.getAttribute("href") === (ruta === "#/catalogo" ? ruta : "#/")) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
-  if (ruta === "#/nuevo") vistaNuevo(catalogo);
+  if (editar) {
+    const p = catalogo.productos.find((x) => x.id === Number(editar[1]));
+    if (p) vistaFormulario(catalogo, p);
+    else mostrar(h("p", { clase: "aviso" }, "Ese producto ya no existe. ", h("a", { href: "#/" }, "Volver a la lista")));
+  } else if (ruta === "#/nuevo") vistaFormulario(catalogo);
   else if (ruta === "#/catalogo") vistaCatalogo(catalogo);
   else vistaLista(catalogo);
   window.scrollTo(0, 0);

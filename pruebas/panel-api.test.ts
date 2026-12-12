@@ -205,3 +205,94 @@ describe("POST /panel/api/categorias y /panel/api/marcas", () => {
     expect((await pedir(ruta)).status).toBe(405);
   });
 });
+
+describe("PUT /panel/api/productos/<id>", () => {
+  const editar = (id: number | string, cuerpo: unknown, headers: Record<string, string> = { Origin: ORIGEN, "Content-Type": "application/json" }) =>
+    pedir(`/panel/api/productos/${id}`, { method: "PUT", headers, body: JSON.stringify(cuerpo) });
+  const variantesDe = (id: number) =>
+    db
+      .prepare("select v.id, v.nombre, v.precio_centavos p, c.costo_centavos c, v.disponible d, v.orden o from variante v left join variante_costo c on c.variante_id = v.id where producto_id = ? order by v.orden")
+      .all(id);
+  let id: number;
+  let ids: number[];
+
+  beforeEach(async () => {
+    const r = await alta(producto());
+    id = ((await r.json()) as { id: number }).id;
+    ids = (variantesDe(id) as { id: number }[]).map((v) => v.id);
+  });
+
+  test("cambia datos, publica, edita una variante, quita otra y agrega una nueva", async () => {
+    const r = await editar(id, {
+      ...producto({ nombre: "Tenis Air Max 2", clave: "air-max-2", publicado: true, modo: "existencia", categoriaId: 2, marcaId: null }),
+      variantes: [
+        { id: ids[0], nombre: "Talla 26 MX", precioCentavos: 199900, costoCentavos: 120000, disponible: false },
+        { nombre: "Talla 28", precioCentavos: 259900, costoCentavos: 150000 },
+      ],
+    });
+    expect(r.status).toBe(200);
+    expect(db.prepare("select nombre, clave, publicado, modo, categoria_id, marca_id from producto where id = ?").get(id)).toEqual({
+      nombre: "Tenis Air Max 2",
+      clave: "air-max-2",
+      publicado: 1,
+      modo: "existencia",
+      categoria_id: 2,
+      marca_id: null,
+    });
+    expect(variantesDe(id)).toEqual([
+      { id: ids[0], nombre: "Talla 26 MX", p: 199900, c: 120000, d: 0, o: 0 },
+      expect.objectContaining({ nombre: "Talla 28", p: 259900, c: 150000, d: 1, o: 1 }),
+    ]);
+    // la quitada se fue con todo y su costo: solo quedan los costos de las 2 variantes actuales
+    expect(db.prepare("select count(*) n from variante_costo").get()).toEqual({ n: 2 });
+    expect(db.prepare("select count(*) n from variante where nombre = 'Talla 27'").get()).toEqual({ n: 0 });
+  });
+
+  test("baja precio Y costo juntos por debajo del costo anterior (la regla de la base no estorba)", async () => {
+    const r = await editar(id, { ...producto(), variantes: [{ id: ids[0], nombre: "Talla 26", precioCentavos: 100000, costoCentavos: 90000 }] });
+    expect(r.status).toBe(200);
+    expect(variantesDe(id)).toEqual([expect.objectContaining({ p: 100000, c: 90000 })]);
+  });
+
+  test("sube costo Y precio por encima del precio anterior", async () => {
+    const r = await editar(id, { ...producto(), variantes: [{ id: ids[0], nombre: "Talla 26", precioCentavos: 400000, costoCentavos: 300000 }] });
+    expect(r.status).toBe(200);
+    expect(variantesDe(id)).toEqual([expect.objectContaining({ p: 400000, c: 300000 })]);
+  });
+
+  test("reemplazar todas las variantes por nuevas borra las anteriores", async () => {
+    const r = await editar(id, { ...producto(), variantes: [{ nombre: "Único", precioCentavos: 5000, costoCentavos: 1000 }] });
+    expect(r.status).toBe(200);
+    expect(variantesDe(id)).toEqual([expect.objectContaining({ nombre: "Único" })]);
+  });
+
+  test("si algo falla no cambia NADA (todo o nada)", async () => {
+    await alta(producto({ nombre: "Otro", clave: "otro", variantes: [{ nombre: "U", precioCentavos: 100, costoCentavos: 1, sku: "SKU-OTRO" }] }));
+    const antes = variantesDe(id);
+    const r = await editar(id, { ...producto({ nombre: "Cambiado" }), variantes: [{ id: ids[0], nombre: "Talla 26", precioCentavos: 1000, costoCentavos: 1, sku: "SKU-OTRO" }] });
+    expect(r.status).toBe(409);
+    expect(variantesDe(id)).toEqual(antes);
+    expect(db.prepare("select nombre from producto where id = ?").get(id)).toEqual({ nombre: "Tenis Air Max" });
+  });
+
+  test("no deja tocar variantes de otro producto", async () => {
+    const otro = await alta(producto({ nombre: "Otro", clave: "otro", variantes: [{ nombre: "U", precioCentavos: 100, costoCentavos: 1 }] }));
+    const idOtro = ((await otro.json()) as { id: number }).id;
+    const ajena = (variantesDe(idOtro) as { id: number }[])[0]!.id;
+    const r = await editar(id, { ...producto(), variantes: [{ id: ajena, nombre: "Robada", precioCentavos: 1, costoCentavos: 0 }] });
+    expect(r.status).toBe(400);
+    expect(variantesDe(idOtro)).toEqual([expect.objectContaining({ nombre: "U" })]);
+  });
+
+  test("producto que no existe → 404; datos inválidos → 400; nombres de variante chocando → 409", async () => {
+    expect((await editar(999, producto())).status).toBe(404);
+    expect((await editar(id, producto({ nombre: "" }))).status).toBe(400);
+    const r = await editar(id, { ...producto(), variantes: [{ id: ids[0], nombre: "Talla 27", precioCentavos: 249900, costoCentavos: 1 }, { id: ids[1], nombre: "Talla 26", precioCentavos: 249900, costoCentavos: 1 }] });
+    expect(r.status).toBe(409);
+  });
+
+  test("solo PUT, con protección CSRF", async () => {
+    expect((await pedir(`/panel/api/productos/${id}`, { method: "POST" })).status).toBe(405);
+    expect((await editar(id, producto(), { Origin: "https://malo.ejemplo", "Content-Type": "application/json" })).status).toBe(403);
+  });
+});
