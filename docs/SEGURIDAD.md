@@ -59,20 +59,26 @@ Turnstile (`compartido/config.ts`) y el ID de la base D1
 
 ### 3.1 Base de datos
 
-- [ ] D1 → base `celestya` creada.
-- [ ] Migraciones aplicadas en orden desde la consola de D1 (ver
+- [x] D1 → base `celestya` creada.
+- [x] Migraciones aplicadas en orden desde la consola de D1 (ver
   `basedatos/README.md`).
 
 ### 3.2 Turnstile
 
-- [x] Widget creado para `celestya-shoproom.contacspes.workers.dev` y
-  `localhost`, modo **Managed**. Site key en `compartido/config.ts`.
+- [x] Widget creado, modo **Managed**. Hostnames: `celestya-shoproom.com`,
+  `www.celestya-shoproom.com`, `celestya-shoproom.contacspes.workers.dev` y
+  `localhost`. Site key en `compartido/config.ts`.
 - [ ] Cuando haya formularios (registro, cotizador), la secret key se
   guarda como *secret* del Worker y el Worker la verifica.
 
 Si algún día cambias el widget, cambia **las dos llaves juntas**.
 
-### 3.3 Panel (Fase 3)
+### 3.3 Dominio
+
+- [x] `celestya-shoproom.com` y `www.celestya-shoproom.com` conectados al
+  Worker como *Custom domain* (Cloudflare pone el certificado https solo).
+
+### 3.4 Panel (Fase 3)
 
 - [ ] Cloudflare **Zero Trust → Access → Applications**: proteger
   `/panel` y `/panel/api/*`, permitiendo solo tu correo (código por
@@ -80,12 +86,12 @@ Si algún día cambias el widget, cambia **las dos llaves juntas**.
 - [ ] El Worker revisa, en cada ruta del panel, la firma que pone Access
   (`Cf-Access-Jwt-Assertion`); sin ella responde 401.
 
-### 3.4 Fotos (cuando haya productos)
+### 3.5 Fotos (cuando haya productos)
 
 - [ ] R2 → bucket `celestya-fotos`, privado. El Worker las sirve en
   `/fotos/<archivo>` y solo el panel puede subirlas.
 
-### 3.5 Tu cuenta
+### 3.6 Tu cuenta
 
 - Contraseña **larga y única** (16+ caracteres, en un gestor de
   contraseñas) y **verificación en dos pasos** en Cloudflare y GitHub.
