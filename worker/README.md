@@ -1,14 +1,14 @@
 # worker/ · el único que habla con la base
 
 Casi todo el sitio son archivos estáticos que Cloudflare sirve solo.
-Cuando exista el catálogo (**Fase 2**), aquí irá un Worker pequeño que
-atiende las rutas que necesitan datos:
+El Worker atiende las rutas que necesitan datos o un candado:
 
 | Ruta | Qué hace |
 | --- | --- |
 | `/api/catalogo` | Lee la vista `catalogo_publico` de la base D1 (sin costos) |
-| `/fotos/<archivo>` | Sirve las fotos guardadas en R2 |
-| `/panel/api/…` | Lo que usa el panel; protegido por Cloudflare Access (Fase 3) |
+| `/fotos/<archivo>` | Sirve las fotos guardadas en R2 (pendiente) |
+| `/panel`, `/panel/…` | Panel y su API (`/panel/api/…`). Solo con pase válido de Cloudflare Access (`acceso.ts`) |
+| `/panel/api/yo` | Correo de quien entró al panel |
 
 Reglas:
 

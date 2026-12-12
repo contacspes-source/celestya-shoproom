@@ -1,8 +1,8 @@
 {
   "name": "celestya-shoproom",
   "compatibility_date": "2026-12-01",
-  // El Worker solo atiende /api/* (ver worker/manejador.ts); todo lo demás
-  // lo sirve Cloudflare directo desde dist/ sin ejecutarlo.
+  // El Worker atiende /api/* y /panel (ver worker/manejador.ts); todo lo
+  // demás lo sirve Cloudflare directo desde dist/ sin ejecutarlo.
   // Código fuente, migraciones y pruebas nunca llegan al servidor.
   "main": "worker/index.ts",
   // Cloudflare crea una vista previa por cada rama/PR con `wrangler preview`;
@@ -11,7 +11,14 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    // /panel pasa primero por el Worker para revisar el pase de Access
+    "run_worker_first": ["/api/*", "/panel", "/panel/*"]
+  },
+  // Cloudflare Access (candado del panel). Ninguno es secreto. Mientras
+  // estén vacíos, el panel responde "aún no está configurado".
+  "vars": {
+    "ACCESS_EQUIPO": "",
+    "ACCESS_AUD": ""
   },
   // La base de datos. El ID no es secreto: sin acceso a la cuenta de
   // Cloudflare no sirve de nada.
