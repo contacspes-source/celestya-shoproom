@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { ProductoPublico } from "../compartido/tipos";
 import {
   cargarCatalogo,
+  contacto,
   claveDe,
   disponibles,
   enlaceWhatsApp,
@@ -156,5 +157,20 @@ describe("filtros en la dirección", () => {
         { clave: "otra", nombre: "Otra", cuantos: 1 },
       ],
     });
+  });
+});
+
+describe("contacto", () => {
+  test("con WhatsApp usa WhatsApp", () => {
+    expect(contacto("523312345678", "celestyashoproom", producto())?.canal).toBe("whatsapp");
+  });
+
+  test("sin WhatsApp manda a mensaje directo de Instagram", () => {
+    expect(contacto("", "celestyashoproom", producto())).toEqual({ url: "https://ig.me/m/celestyashoproom", canal: "instagram" });
+  });
+
+  test("sin ninguno de los dos no hay botón", () => {
+    expect(contacto("", "", producto())).toBeNull();
+    expect(contacto("", "usuario raro/../", producto())).toBeNull();
   });
 });

@@ -11,3 +11,6 @@ export const TURNSTILE_SITE_KEY = "0x4AAAAAAGkuj0u0Wibraw6B";
  * Vacío = todavía no hay número y el sitio no muestra botones de WhatsApp.
  */
 export const WHATSAPP_NUMERO = "";
+
+/** Usuario de Instagram de la tienda (sin @). Se usa para contacto mientras no haya WhatsApp. */
+export const INSTAGRAM_USUARIO = "celestyashoproom";

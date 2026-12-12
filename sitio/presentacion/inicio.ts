@@ -1,9 +1,9 @@
-import { NOMBRE_TIENDA, WHATSAPP_NUMERO } from "../../compartido/config";
+import { INSTAGRAM_USUARIO, NOMBRE_TIENDA, WHATSAPP_NUMERO } from "../../compartido/config";
 import { h } from "../../compartido/dom";
 import type { ProductoPublico } from "../../compartido/tipos";
 import {
+  contacto,
   disponibles,
-  enlaceWhatsApp,
   escribirFiltros,
   etiquetaModo,
   filtrar,
@@ -22,7 +22,7 @@ function tarjeta(p: ProductoPublico): HTMLElement {
   const foto = p.foto
     ? h("img", { src: `/fotos/${p.foto}`, alt: p.nombre, loading: "lazy", width: 600, height: 600 })
     : h("div", { clase: "sin-foto", "aria-hidden": "true" }, p.nombre.slice(0, 1));
-  const enlace = enlaceWhatsApp(WHATSAPP_NUMERO, p, disponibles(p)[0]);
+  const enlace = contacto(WHATSAPP_NUMERO, INSTAGRAM_USUARIO, p, disponibles(p)[0]);
   const hayDisponibles = disponibles(p).length > 0;
   return h(
     "article",
@@ -44,7 +44,17 @@ function tarjeta(p: ProductoPublico): HTMLElement {
       !hayDisponibles
         ? h("p", { clase: "agotado" }, "Agotado por ahora")
         : enlace
-          ? h("a", { clase: "boton", href: enlace, target: "_blank", rel: "noopener" }, p.modo === "existencia" ? "Lo quiero" : "Encargar")
+          ? h(
+              "a",
+              {
+                clase: "boton",
+                href: enlace.url,
+                target: "_blank",
+                rel: "noopener",
+                "aria-label": enlace.canal === "instagram" ? `Preguntar por ${p.nombre} en Instagram` : null,
+              },
+              enlace.canal === "instagram" ? "Preguntar" : p.modo === "existencia" ? "Lo quiero" : "Encargar",
+            )
           : null,
     ),
   );
@@ -109,7 +119,7 @@ async function iniciar() {
   if (productos.length === 0) return; // sin productos: se queda la portada de "Muy pronto"
 
   document.body.classList.add("con-catalogo");
-  const contacto = enlaceWhatsApp(WHATSAPP_NUMERO);
+  const general = contacto(WHATSAPP_NUMERO, INSTAGRAM_USUARIO);
   const contenido = h("div", { clase: "contenido" });
   document.querySelector("main")?.replaceWith(
     h(
@@ -122,7 +132,19 @@ async function iniciar() {
         h("p", { clase: "lema" }, "Productos traídos de Estados Unidos a México."),
       ),
       contenido,
-      contacto ? h("a", { clase: "whatsapp-flotante", href: contacto, target: "_blank", rel: "noopener", "aria-label": "Escríbenos por WhatsApp" }, "WhatsApp") : null,
+      general
+        ? h(
+            "a",
+            {
+              clase: `contacto-flotante contacto-${general.canal}`,
+              href: general.url,
+              target: "_blank",
+              rel: "noopener",
+              "aria-label": general.canal === "whatsapp" ? "Escríbenos por WhatsApp" : "Escríbenos por Instagram",
+            },
+            general.canal === "whatsapp" ? "WhatsApp" : "Instagram",
+          )
+        : null,
     ),
   );
   pintar(contenido, productos, leerFiltros(location.search));

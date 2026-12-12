@@ -41,6 +41,23 @@ export function enlaceWhatsApp(numero: string, p?: ProductoPublico, variante?: V
   return `https://wa.me/${numero}?text=${encodeURIComponent(texto)}`;
 }
 
+export interface Contacto {
+  url: string;
+  canal: "whatsapp" | "instagram";
+}
+
+/**
+ * A dónde lleva el botón de un producto: WhatsApp (con el mensaje ya
+ * escrito) si la tienda tiene número; si no, mensaje directo de Instagram.
+ * null si no hay ninguno de los dos.
+ */
+export function contacto(numero: string, instagram: string, p?: ProductoPublico, variante?: VariantePublica): Contacto | null {
+  const wa = enlaceWhatsApp(numero, p, variante);
+  if (wa) return { url: wa, canal: "whatsapp" };
+  if (/^[a-z0-9._]{1,30}$/i.test(instagram)) return { url: `https://ig.me/m/${instagram}`, canal: "instagram" };
+  return null;
+}
+
 /** Carga el catálogo. Si falla, regresa una lista vacía y el sitio muestra "próximamente". */
 export async function cargarCatalogo(repo: RepositorioCatalogo): Promise<ProductoPublico[]> {
   try {
