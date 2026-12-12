@@ -9,6 +9,8 @@
  *   POST /panel/api/productos  → da de alta un producto con sus variantes.
  *   POST /panel/api/categorias → da de alta una categoría.
  *   POST /panel/api/marcas     → da de alta una marca.
+ *   PUT  /panel/api/productos/<id> → guarda los cambios de un producto
+ *                                    (datos, variantes nuevas, editadas y quitadas).
  */
 import { validarCategoriaNueva, validarMarcaNueva, validarProductoNuevo, type Resultado } from "../compartido/producto";
 import type { CatalogoPanel, Categoria, Marca, ProductoNuevo, ProductoPanel } from "../compartido/tipos";
@@ -142,11 +144,69 @@ export function sentenciasAlta(db: BaseD1, p: ProductoNuevo): Sentencia[] {
   return sentencias;
 }
 
+/**
+ * Las sentencias para guardar los cambios de un producto, también en un
+ * solo batch (todo o nada). Orden:
+ *   1. datos del producto
+ *   2. quitar las variantes que ya no vienen (su costo se borra solo)
+ *   3. por cada variante que sigue: costo a 0 → precio nuevo → costo nuevo.
+ *      Así la regla "precio ≥ costo" de la base nunca estorba a mitad del
+ *      cambio (por ejemplo al bajar precio y costo juntos).
+ *   4. agregar las variantes nuevas
+ */
+export function sentenciasEdicion(db: BaseD1, id: number, p: ProductoNuevo): Sentencia[] {
+  const conservadas = p.variantes.filter((v) => v.id !== undefined).map((v) => v.id as number);
+  const sentencias: Sentencia[] = [
+    db
+      .prepare(
+        `update producto set categoria_id = ?, marca_id = ?, nombre = ?, clave = ?, descripcion = ?, modo = ?, peso_gramos = ?, publicado = ?
+         where id = ?`,
+      )
+      .bind(p.categoriaId, p.marcaId, p.nombre, p.clave, p.descripcion, p.modo, p.pesoGramos, p.publicado ? 1 : 0, id),
+    // ojo: "not in ()" vacío no existe en SQL, y "not in (null)" no borraría nada
+    conservadas.length
+      ? db.prepare(`delete from variante where producto_id = ? and id not in (${conservadas.map(() => "?").join(", ")})`).bind(id, ...conservadas)
+      : db.prepare("delete from variante where producto_id = ?").bind(id),
+  ];
+  p.variantes.forEach((v, orden) => {
+    if (v.id === undefined) {
+      sentencias.push(
+        db
+          .prepare("insert into variante (producto_id, nombre, sku, upc, precio_centavos, disponible, orden) values (?, ?, ?, ?, ?, ?, ?)")
+          .bind(id, v.nombre, v.sku, v.upc, v.precioCentavos, v.disponible ? 1 : 0, orden),
+        db
+          .prepare(
+            "insert into variante_costo (variante_id, costo_centavos, enlace_origen) values ((select id from variante where producto_id = ? and nombre = ?), ?, ?)",
+          )
+          .bind(id, v.nombre, v.costoCentavos, v.enlaceOrigen),
+      );
+      return;
+    }
+    sentencias.push(
+      db.prepare("update variante_costo set costo_centavos = 0 where variante_id = ?").bind(v.id),
+      db
+        .prepare("update variante set nombre = ?, sku = ?, upc = ?, precio_centavos = ?, disponible = ?, orden = ? where id = ? and producto_id = ?")
+        .bind(v.nombre, v.sku, v.upc, v.precioCentavos, v.disponible ? 1 : 0, orden, v.id, id),
+      // insert … on conflict: también sirve si la variante no tenía costo capturado
+      db
+        .prepare(
+          `insert into variante_costo (variante_id, costo_centavos, enlace_origen) values (?, ?, ?)
+           on conflict (variante_id) do update set costo_centavos = excluded.costo_centavos, enlace_origen = excluded.enlace_origen`,
+        )
+        .bind(v.id, v.costoCentavos, v.enlaceOrigen),
+    );
+  });
+  return sentencias;
+}
+
 /** Traduce un error de la base a un mensaje claro (sin mostrar detalles internos). */
 export function explicarError(error: unknown, p: ProductoNuevo): { estado: number; mensaje: string } {
   const texto = error instanceof Error ? error.message : String(error);
   if (/UNIQUE constraint failed: producto\.clave/.test(texto)) return { estado: 409, mensaje: `Ya existe un producto con la clave «${p.clave}»` };
   if (/UNIQUE constraint failed: variante\.sku/.test(texto)) return { estado: 409, mensaje: "Ese SKU ya lo usa otra variante" };
+  if (/UNIQUE constraint failed: variante\.producto_id, variante\.nombre/.test(texto)) {
+    return { estado: 409, mensaje: "Dos variantes quedarían con el mismo nombre. Si estás intercambiando nombres, hazlo en dos pasos." };
+  }
   if (/FOREIGN KEY constraint failed/.test(texto)) return { estado: 400, mensaje: "La categoría o la marca no existe" };
   for (const regla of ["El costo no puede ser mayor que el precio de venta", "El precio de venta no puede ser menor que el costo"]) {
     if (texto.includes(regla)) return { estado: 400, mensaje: regla };
@@ -167,8 +227,8 @@ export function vieneDelPanel(peticion: Request): boolean {
 }
 
 /** Lee y revisa el JSON de una escritura (POST). Devuelve la respuesta de error o el valor limpio. */
-async function leerEscritura<T>(peticion: Request, validar: (e: unknown) => Resultado<T>): Promise<Response | T> {
-  if (peticion.method !== "POST") return json({ error: "Método no permitido" }, 405, { Allow: "POST" });
+async function leerEscritura<T>(peticion: Request, validar: (e: unknown) => Resultado<T>, metodo: "POST" | "PUT" = "POST"): Promise<Response | T> {
+  if (peticion.method !== metodo) return json({ error: "Método no permitido" }, 405, { Allow: metodo });
   if (!vieneDelPanel(peticion)) return json({ error: "Petición rechazada" }, 403);
   let cuerpo: unknown;
   try {
@@ -215,6 +275,28 @@ export async function manejarApiPanel(peticion: Request, db: BaseD1, ruta: strin
     } catch (error) {
       const { estado, mensaje } = explicarError(error, p);
       if (estado === 500) console.error("panel: falló el alta de producto");
+      return json({ error: mensaje, errores: [mensaje] }, estado);
+    }
+  }
+
+  const edicion = /^\/panel\/api\/productos\/(\d{1,10})$/.exec(ruta);
+  if (edicion) {
+    const id = Number(edicion[1]);
+    const p = await leerEscritura(peticion, validarProductoNuevo, "PUT");
+    if (p instanceof Response) return p;
+    try {
+      const existe = await db.prepare("select id from producto where id = ?").bind(id).all<{ id: number }>();
+      if (existe.results.length === 0) return json({ error: "Ese producto no existe" }, 404);
+      const { results } = await db.prepare("select id from variante where producto_id = ?").bind(id).all<{ id: number }>();
+      const suyas = new Set(results.map((r) => r.id));
+      if (p.variantes.some((v) => v.id !== undefined && !suyas.has(v.id))) {
+        return json({ error: "Revisa los datos", errores: ["Una de las variantes no pertenece a este producto. Recarga la página."] }, 400);
+      }
+      await db.batch(sentenciasEdicion(db, id, p));
+      return json({ id, clave: p.clave }, 200);
+    } catch (error) {
+      const { estado, mensaje } = explicarError(error, p);
+      if (estado === 500) console.error("panel: falló la edición de producto");
       return json({ error: mensaje, errores: [mensaje] }, estado);
     }
   }

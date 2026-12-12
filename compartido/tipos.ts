@@ -83,6 +83,8 @@ export interface CatalogoPanel {
 
 /** Una variante nueva, tal como la manda el formulario. */
 export interface VarianteNueva {
+  /** Solo al editar: la variante que ya existe. Sin id = variante nueva. */
+  id?: number;
   nombre: string;
   sku: string | null;
   upc: string | null;
