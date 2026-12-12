@@ -9,11 +9,25 @@ export interface RepositorioPanel {
   yo(): Promise<{ correo: string }>;
   catalogo(): Promise<CatalogoPanel>;
   crearProducto(p: ProductoNuevo): Promise<RespuestaAlta>;
+  crearCategoria(nombre: string): Promise<RespuestaAlta>;
+  crearMarca(nombre: string): Promise<RespuestaAlta>;
 }
 
 async function leer<T>(r: Response): Promise<T> {
   if (!r.ok) throw new Error(`El panel respondió ${r.status}`);
   return (await r.json()) as T;
+}
+
+/** Manda un alta al Worker y traduce la respuesta. */
+async function enviar(ruta: string, cuerpo: unknown): Promise<RespuestaAlta> {
+  const r = await fetch(ruta, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(cuerpo),
+  });
+  const datos = (await r.json().catch(() => ({}))) as { id?: number; errores?: string[]; error?: string };
+  if (r.ok && typeof datos.id === "number") return { ok: true, id: datos.id };
+  return { ok: false, errores: datos.errores ?? [datos.error ?? `No se pudo guardar (error ${r.status})`] };
 }
 
 export const repositorioPanel: RepositorioPanel = {
@@ -23,14 +37,7 @@ export const repositorioPanel: RepositorioPanel = {
   async catalogo() {
     return leer(await fetch("/panel/api/catalogo", { headers: { Accept: "application/json" } }));
   },
-  async crearProducto(p) {
-    const r = await fetch("/panel/api/productos", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(p),
-    });
-    const cuerpo = (await r.json().catch(() => ({}))) as { id?: number; errores?: string[]; error?: string };
-    if (r.ok && typeof cuerpo.id === "number") return { ok: true, id: cuerpo.id };
-    return { ok: false, errores: cuerpo.errores ?? [cuerpo.error ?? `No se pudo guardar (error ${r.status})`] };
-  },
+  crearProducto: (p) => enviar("/panel/api/productos", p),
+  crearCategoria: (nombre) => enviar("/panel/api/categorias", { nombre }),
+  crearMarca: (nombre) => enviar("/panel/api/marcas", { nombre }),
 };

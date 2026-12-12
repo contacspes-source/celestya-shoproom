@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { CatalogoPanel, ProductoNuevo, ProductoPanel } from "../compartido/tipos";
 import type { RepositorioPanel } from "../panel/datos/repositorio-panel";
-import { aCentavos, armarProducto, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
+import { aCentavos, armarProducto, guardarCategoria, guardarMarca, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
 
 describe("aCentavos", () => {
   test.each([
@@ -112,6 +112,8 @@ describe("guardarProducto", () => {
     yo: async () => ({ correo: "a@b.c" }),
     catalogo: async () => ({ categorias: [], marcas: [], productos: [] }) as CatalogoPanel,
     crearProducto: crear,
+    crearCategoria: async () => ({ ok: true, id: 1 }),
+    crearMarca: async () => ({ ok: true, id: 1 }),
   });
 
   test("no envía nada si el formulario tiene errores", async () => {
@@ -131,5 +133,30 @@ describe("guardarProducto", () => {
   test("sin conexión devuelve un mensaje, no un error", async () => {
     const r = await guardarProducto(formulario(), repo(async () => Promise.reject(new Error("offline"))));
     expect(r).toEqual({ ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] });
+  });
+});
+
+describe("guardarCategoria y guardarMarca", () => {
+  const base: RepositorioPanel = {
+    yo: async () => ({ correo: "a@b.c" }),
+    catalogo: async () => ({ categorias: [], marcas: [], productos: [] }),
+    crearProducto: async () => ({ ok: true, id: 1 }),
+    crearCategoria: async () => ({ ok: true, id: 7 }),
+    crearMarca: async () => Promise.reject(new Error("offline")),
+  };
+  test("manda el nombre limpio", async () => {
+    let recibido = "";
+    const r = await guardarCategoria("  Bolsas ", { ...base, crearCategoria: async (n) => ((recibido = n), { ok: true, id: 7 }) });
+    expect(recibido).toBe("Bolsas");
+    expect(r).toEqual({ ok: true, id: 7 });
+  });
+  test("no manda nada si está vacío", async () => {
+    let llamadas = 0;
+    const r = await guardarMarca("  ", { ...base, crearMarca: async () => (llamadas++, { ok: true, id: 1 }) });
+    expect(r.ok).toBe(false);
+    expect(llamadas).toBe(0);
+  });
+  test("sin conexión devuelve un mensaje", async () => {
+    expect(await guardarMarca("Coach", base)).toEqual({ ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] });
   });
 });

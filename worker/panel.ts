@@ -7,8 +7,10 @@
  *   GET  /panel/api/catalogo   → categorías, marcas y todos los productos
  *                                (publicados o no) con costos.
  *   POST /panel/api/productos  → da de alta un producto con sus variantes.
+ *   POST /panel/api/categorias → da de alta una categoría.
+ *   POST /panel/api/marcas     → da de alta una marca.
  */
-import { validarProductoNuevo } from "../compartido/producto";
+import { validarCategoriaNueva, validarMarcaNueva, validarProductoNuevo, type Resultado } from "../compartido/producto";
 import type { CatalogoPanel, Categoria, Marca, ProductoNuevo, ProductoPanel } from "../compartido/tipos";
 import type { BaseD1, Sentencia } from "./manejador";
 
@@ -164,6 +166,33 @@ export function vieneDelPanel(peticion: Request): boolean {
   return origen === new URL(peticion.url).origin && /^application\/json\b/i.test(tipo);
 }
 
+/** Lee y revisa el JSON de una escritura (POST). Devuelve la respuesta de error o el valor limpio. */
+async function leerEscritura<T>(peticion: Request, validar: (e: unknown) => Resultado<T>): Promise<Response | T> {
+  if (peticion.method !== "POST") return json({ error: "Método no permitido" }, 405, { Allow: "POST" });
+  if (!vieneDelPanel(peticion)) return json({ error: "Petición rechazada" }, 403);
+  let cuerpo: unknown;
+  try {
+    cuerpo = await peticion.json();
+  } catch {
+    return json({ error: "Datos inválidos", errores: ["El cuerpo no es JSON válido"] }, 400);
+  }
+  const r = validar(cuerpo);
+  return r.ok ? r.valor : json({ error: "Revisa los datos", errores: r.errores }, 400);
+}
+
+/** Da de alta algo sencillo (categoría o marca) y devuelve su id. */
+async function altaSencilla(db: BaseD1, sql: string, valores: unknown[], repetido: RegExp, mensajeRepetido: string): Promise<Response> {
+  try {
+    const { results } = await db.prepare(sql).bind(...valores).all<{ id: number }>();
+    return json({ id: results[0]?.id }, 201);
+  } catch (error) {
+    const texto = error instanceof Error ? error.message : String(error);
+    if (repetido.test(texto)) return json({ error: mensajeRepetido, errores: [mensajeRepetido] }, 409);
+    console.error("panel: falló un alta");
+    return json({ error: "No se pudo guardar. Intenta de nuevo.", errores: ["No se pudo guardar. Intenta de nuevo."] }, 500);
+  }
+}
+
 /** Atiende /panel/api/… (ya autenticado). */
 export async function manejarApiPanel(peticion: Request, db: BaseD1, ruta: string): Promise<Response> {
   if (ruta === "/panel/api/catalogo") {
@@ -177,25 +206,35 @@ export async function manejarApiPanel(peticion: Request, db: BaseD1, ruta: strin
   }
 
   if (ruta === "/panel/api/productos") {
-    if (peticion.method !== "POST") return json({ error: "Método no permitido" }, 405, { Allow: "POST" });
-    if (!vieneDelPanel(peticion)) return json({ error: "Petición rechazada" }, 403);
-    let cuerpo: unknown;
+    const p = await leerEscritura(peticion, validarProductoNuevo);
+    if (p instanceof Response) return p;
     try {
-      cuerpo = await peticion.json();
-    } catch {
-      return json({ error: "Datos inválidos", errores: ["El cuerpo no es JSON válido"] }, 400);
-    }
-    const r = validarProductoNuevo(cuerpo);
-    if (!r.ok) return json({ error: "Revisa los datos", errores: r.errores }, 400);
-    try {
-      await db.batch(sentenciasAlta(db, r.valor));
-      const { results } = await db.prepare("select id from producto where clave = ?").bind(r.valor.clave).all<{ id: number }>();
-      return json({ id: results[0]?.id, clave: r.valor.clave }, 201);
+      await db.batch(sentenciasAlta(db, p));
+      const { results } = await db.prepare("select id from producto where clave = ?").bind(p.clave).all<{ id: number }>();
+      return json({ id: results[0]?.id, clave: p.clave }, 201);
     } catch (error) {
-      const { estado, mensaje } = explicarError(error, r.valor);
+      const { estado, mensaje } = explicarError(error, p);
       if (estado === 500) console.error("panel: falló el alta de producto");
       return json({ error: mensaje, errores: [mensaje] }, estado);
     }
+  }
+
+  if (ruta === "/panel/api/categorias") {
+    const c = await leerEscritura(peticion, validarCategoriaNueva);
+    if (c instanceof Response) return c;
+    return altaSencilla(
+      db,
+      "insert into categoria (nombre, clave, orden) values (?, ?, (select coalesce(max(orden), 0) + 1 from categoria)) returning id",
+      [c.nombre, c.clave],
+      /UNIQUE constraint failed: categoria\.clave/,
+      `Ya existe una categoría con la clave «${c.clave}»`,
+    );
+  }
+
+  if (ruta === "/panel/api/marcas") {
+    const m = await leerEscritura(peticion, validarMarcaNueva);
+    if (m instanceof Response) return m;
+    return altaSencilla(db, "insert into marca (nombre) values (?) returning id", [m.nombre], /UNIQUE constraint failed: marca\.nombre/, `La marca «${m.nombre}» ya existe`);
   }
 
   return json({ error: "No existe" }, 404);

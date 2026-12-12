@@ -2,14 +2,17 @@
  * Pantallas del panel. Solo dibuja y escucha clics: las reglas están en
  * negocio/panel.ts y las peticiones en datos/.
  *
- *   #/        → lista de productos
- *   #/nuevo   → formulario de producto nuevo
+ *   #/          → lista de productos
+ *   #/nuevo     → formulario de producto nuevo
+ *   #/catalogo  → categorías y marcas
  */
 import { h } from "../../compartido/dom";
 import type { CatalogoPanel } from "../../compartido/tipos";
 import {
   aCentavos,
   claveDesde,
+  guardarCategoria,
+  guardarMarca,
   guardarProducto,
   margen,
   nombreDe,
@@ -152,7 +155,10 @@ function leerFormulario(form: HTMLFormElement): FormularioProducto {
 function vistaNuevo(c: CatalogoPanel) {
   const titulo = h("div", { clase: "titulo" }, h("h1", null, "Nuevo producto"), h("a", { clase: "boton boton-secundario", href: "#/" }, "Volver"));
   if (c.categorias.length === 0) {
-    return mostrar(titulo, h("p", { clase: "aviso" }, "Primero hace falta al menos una categoría (por ejemplo «Tenis» o «Perfumes»)."));
+    return mostrar(
+      titulo,
+      h("p", { clase: "aviso" }, "Primero hace falta al menos una categoría (por ejemplo «Tenis» o «Perfumes»). ", h("a", { href: "#/catalogo" }, "Crear categorías")),
+    );
   }
 
   const nombre = h("input", { name: "nombre", required: true, maxlength: 120, placeholder: "Tenis Nike Air Max 90" });
@@ -225,6 +231,57 @@ function vistaNuevo(c: CatalogoPanel) {
   nombre.focus();
 }
 
+// -------------------------------------------------- categorías y marcas
+
+function tarjetaAlta(
+  tituloTexto: string,
+  nombres: string[],
+  placeholder: string,
+  guardar: (nombre: string) => Promise<{ ok: true; id: number } | { ok: false; errores: string[] }>,
+) {
+  const entrada = h("input", { name: "nombre", maxlength: 80, placeholder, "aria-label": `Nombre de la nueva ${tituloTexto.toLowerCase().replace(/s$/, "")}` });
+  const boton = h("button", { type: "submit", clase: "boton" }, "Agregar");
+  const mensaje = h("p", { clase: "mensaje-chico", role: "status" });
+  const form = h("form", { clase: "alta-rapida", novalidate: true }, entrada, boton);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    boton.disabled = true;
+    const nombre = entrada.value.trim();
+    const r = await guardar(entrada.value);
+    boton.disabled = false;
+    if (r.ok) {
+      avisoExito = `«${nombre}» quedó agregada.`;
+      catalogo = null;
+      void dibujar();
+      return;
+    }
+    mensaje.textContent = r.errores.join(" ");
+    mensaje.className = "mensaje-chico error";
+    entrada.focus();
+  });
+  const lista = h(
+    "ul",
+    { clase: "etiquetas" },
+    nombres.length ? nombres.map((n) => h("li", null, n)) : h("li", { clase: "vacia" }, "Todavía no hay ninguna."),
+  );
+  return h("section", { clase: "tarjeta" }, h("h2", null, tituloTexto), lista, form, mensaje);
+}
+
+function vistaCatalogo(c: CatalogoPanel) {
+  const exito = avisoExito ? h("p", { clase: "exito", role: "status" }, avisoExito) : null;
+  avisoExito = null;
+  mostrar(
+    h("div", { clase: "titulo" }, h("h1", null, "Categorías y marcas")),
+    ...(exito ? [exito] : []),
+    h(
+      "div",
+      { clase: "dos-columnas" },
+      tarjetaAlta("Categorías", c.categorias.map((x) => x.nombre), "Ej. Bolsas", guardarCategoria),
+      tarjetaAlta("Marcas", c.marcas.map((m) => m.nombre), "Ej. Michael Kors", guardarMarca),
+    ),
+  );
+}
+
 // ---------------------------------------------------------- arranque
 
 async function dibujar() {
@@ -233,7 +290,13 @@ async function dibujar() {
   } catch {
     return mostrar(h("p", { clase: "aviso" }, "No se pudo cargar el panel. Revisa tu conexión y recarga la página."));
   }
-  if (location.hash === "#/nuevo") vistaNuevo(catalogo);
+  const ruta = location.hash === "#/nuevo" || location.hash === "#/catalogo" ? location.hash : "#/";
+  for (const a of document.querySelectorAll<HTMLAnchorElement>(".menu a")) {
+    if (a.getAttribute("href") === (ruta === "#/nuevo" ? "#/" : ruta)) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  if (ruta === "#/nuevo") vistaNuevo(catalogo);
+  else if (ruta === "#/catalogo") vistaCatalogo(catalogo);
   else vistaLista(catalogo);
   window.scrollTo(0, 0);
 }

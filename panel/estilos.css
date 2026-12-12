@@ -64,3 +64,23 @@ textarea { min-height: 5rem; resize: vertical; }
 .margen-malo { color: var(--rojo); }
 .acciones { display: flex; gap: .6rem; justify-content: flex-end; flex-wrap: wrap; }
 .lista-variantes { display: grid; gap: .6rem; }
+
+/* Menú */
+.barra { flex-wrap: wrap; }
+.menu { display: flex; gap: .3rem; margin-right: auto; }
+.menu a { padding: .4rem .7rem; border-radius: 8px; text-decoration: none; color: var(--azul-texto); font-size: .9rem; font-weight: 600; }
+.menu a[aria-current="page"] { background: var(--crema); }
+@media (max-width: 600px) { .menu { order: 2; width: 100%; margin: 0; } .usuario { order: 3; width: 100%; font-size: .8rem; } }
+
+/* Categorías y marcas */
+.dos-columnas { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }
+.tarjeta { background: #fff; border-radius: 12px; padding: 1rem; box-shadow: 0 1px 2px rgb(86 105 126 / .12); display: grid; gap: .8rem; }
+.tarjeta h2 { font-size: 1.05rem; margin: 0; color: var(--azul-texto); }
+.alta-rapida { display: flex; gap: .5rem; }
+.alta-rapida input { flex: 1; }
+.etiquetas { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.etiquetas li { padding: .3rem .7rem; border-radius: 999px; background: var(--crema); font-size: .85rem; }
+.etiquetas .vacia { background: none; color: #6b7a89; padding-left: 0; }
+.mensaje-chico { margin: 0; font-size: .85rem; }
+.mensaje-chico.error { color: var(--rojo); }
+.mensaje-chico.ok { color: var(--verde); }
