@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { CatalogoPanel, ProductoNuevo, ProductoPanel } from "../compartido/tipos";
 import type { RepositorioPanel } from "../panel/datos/repositorio-panel";
-import { aCentavos, aTextoPesos, armarProducto, formularioDe, guardarCategoria, guardarMarca, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
+import { aCentavos, aTextoPesos, armarProducto, borrarFoto, formularioDe, guardarFoto, medidasReducidas, validarArchivoFoto, guardarCategoria, guardarMarca, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
 
 describe("aCentavos", () => {
   test.each([
@@ -115,6 +115,8 @@ describe("guardarProducto", () => {
     editarProducto: (_id, p) => crear(p),
     crearCategoria: async () => ({ ok: true, id: 1 }),
     crearMarca: async () => ({ ok: true, id: 1 }),
+    subirFoto: async () => ({ ok: true, foto: null }),
+    quitarFoto: async () => ({ ok: true, foto: null }),
   });
 
   test("no envía nada si el formulario tiene errores", async () => {
@@ -145,6 +147,8 @@ describe("guardarCategoria y guardarMarca", () => {
     editarProducto: async () => ({ ok: true, id: 1 }),
     crearCategoria: async () => ({ ok: true, id: 7 }),
     crearMarca: async () => Promise.reject(new Error("offline")),
+    subirFoto: async () => ({ ok: true, foto: null }),
+    quitarFoto: async () => ({ ok: true, foto: null }),
   };
   test("manda el nombre limpio", async () => {
     let recibido = "";
@@ -190,9 +194,49 @@ describe("editar", () => {
       editarProducto: async (id) => (llamadas.push(`editar ${id}`), { ok: true, id }),
       crearCategoria: async () => ({ ok: true, id: 1 }),
       crearMarca: async () => ({ ok: true, id: 1 }),
+      subirFoto: async () => ({ ok: true, foto: null }),
+      quitarFoto: async () => ({ ok: true, foto: null }),
     };
     await guardarProducto(formulario(), null, repo);
     await guardarProducto(formulario(), 9, repo);
     expect(llamadas).toEqual(["crear", "editar 9"]);
+  });
+});
+
+describe("fotos", () => {
+  test("medidasReducidas no deforma ni agranda", () => {
+    expect(medidasReducidas(4000, 3000)).toEqual({ ancho: 1200, alto: 900 });
+    expect(medidasReducidas(1000, 3000)).toEqual({ ancho: 400, alto: 1200 });
+    expect(medidasReducidas(800, 600)).toEqual({ ancho: 800, alto: 600 });
+  });
+
+  test("validarArchivoFoto", () => {
+    expect(validarArchivoFoto("image/heic", 3_000_000)).toBeNull();
+    expect(validarArchivoFoto("application/pdf", 1000)).toBe("Elige una imagen (JPG, PNG o WebP).");
+    expect(validarArchivoFoto("image/jpeg", 30 * 1024 * 1024)).toMatch(/demasiado grande/);
+  });
+
+  const repo = (subir: RepositorioPanel["subirFoto"]): RepositorioPanel => ({
+    yo: async () => ({ correo: "" }),
+    catalogo: async () => ({ categorias: [], marcas: [], productos: [] }),
+    crearProducto: async () => ({ ok: true, id: 1 }),
+    editarProducto: async () => ({ ok: true, id: 1 }),
+    crearCategoria: async () => ({ ok: true, id: 1 }),
+    crearMarca: async () => ({ ok: true, id: 1 }),
+    subirFoto: subir,
+    quitarFoto: async () => Promise.reject(new Error("offline")),
+  });
+
+  test("guardarFoto solo manda WebP/JPG/PNG de hasta 5 MB", async () => {
+    let enviadas = 0;
+    const r = repo(async () => (enviadas++, { ok: true, foto: "x-abc123.webp" }));
+    expect((await guardarFoto(1, new Blob(["x"], { type: "image/gif" }), r)).ok).toBe(false);
+    expect((await guardarFoto(1, new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "image/webp" }), r)).ok).toBe(false);
+    expect(await guardarFoto(1, new Blob(["x"], { type: "image/webp" }), r)).toEqual({ ok: true, foto: "x-abc123.webp" });
+    expect(enviadas).toBe(1);
+  });
+
+  test("borrarFoto sin conexión devuelve un mensaje", async () => {
+    expect(await borrarFoto(1, repo(async () => ({ ok: true, foto: null })))).toEqual({ ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] });
   });
 });

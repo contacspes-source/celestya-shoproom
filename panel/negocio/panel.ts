@@ -4,7 +4,7 @@
  */
 import { claveDesde, validarCategoriaNueva, validarMarcaNueva, validarProductoNuevo, type Resultado } from "../../compartido/producto";
 import type { CatalogoPanel, Modo, ProductoNuevo, ProductoPanel } from "../../compartido/tipos";
-import { repositorioPanel, type RepositorioPanel, type RespuestaAlta } from "../datos/repositorio-panel";
+import { repositorioPanel, type RepositorioPanel, type RespuestaAlta, type RespuestaFoto } from "../datos/repositorio-panel";
 
 export { claveDesde };
 
@@ -155,6 +155,43 @@ export async function guardarCategoria(nombre: string, repo: RepositorioPanel = 
 export async function guardarMarca(nombre: string, repo: RepositorioPanel = repositorioPanel): Promise<RespuestaAlta> {
   const r = validarMarcaNueva({ nombre });
   return r.ok ? intentar(() => repo.crearMarca(r.valor.nombre)) : r;
+}
+
+/** Lado más largo de la foto al subirla: suficiente para verse bien en la tienda y pesar poco. */
+export const LADO_MAXIMO_FOTO = 1200;
+const TIPOS_FOTO = ["image/webp", "image/jpeg", "image/png"];
+const MAX_BYTES_FOTO = 5 * 1024 * 1024;
+
+/** Revisa un archivo ANTES de prepararlo (lo que eligió la persona). */
+export function validarArchivoFoto(tipo: string, bytes: number): string | null {
+  if (!tipo.startsWith("image/")) return "Elige una imagen (JPG, PNG o WebP).";
+  if (bytes > 25 * 1024 * 1024) return "La imagen es demasiado grande (más de 25 MB).";
+  return null;
+}
+
+/** Medidas para achicar una foto sin deformarla. */
+export function medidasReducidas(ancho: number, alto: number, maximo = LADO_MAXIMO_FOTO): { ancho: number; alto: number } {
+  const escala = Math.min(1, maximo / Math.max(ancho, alto));
+  return { ancho: Math.round(ancho * escala), alto: Math.round(alto * escala) };
+}
+
+/** Sube la foto ya preparada (achicada). */
+export async function guardarFoto(id: number, foto: Blob, repo: RepositorioPanel = repositorioPanel): Promise<RespuestaFoto> {
+  if (!TIPOS_FOTO.includes(foto.type)) return { ok: false, errores: ["La foto debe ser WebP, JPG o PNG."] };
+  if (foto.size > MAX_BYTES_FOTO) return { ok: false, errores: ["La foto sigue pesando más de 5 MB. Prueba con otra."] };
+  try {
+    return await repo.subirFoto(id, foto);
+  } catch {
+    return { ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] };
+  }
+}
+
+export async function borrarFoto(id: number, repo: RepositorioPanel = repositorioPanel): Promise<RespuestaFoto> {
+  try {
+    return await repo.quitarFoto(id);
+  } catch {
+    return { ok: false, errores: ["No hay conexión con el panel. Intenta de nuevo."] };
+  }
 }
 
 export const obtenerCatalogo = (repo: RepositorioPanel = repositorioPanel): Promise<CatalogoPanel> => repo.catalogo();

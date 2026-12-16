@@ -1,7 +1,7 @@
 {
   "name": "celestya-shoproom",
   "compatibility_date": "2026-12-01",
-  // El Worker atiende /api/* y /panel (ver worker/manejador.ts); todo lo
+  // El Worker atiende /api/*, /panel y /fotos (ver worker/manejador.ts); todo lo
   // demás lo sirve Cloudflare directo desde dist/ sin ejecutarlo.
   // Código fuente, migraciones y pruebas nunca llegan al servidor.
   "main": "worker/index.ts",
@@ -12,7 +12,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     // /panel pasa primero por el Worker para revisar el pase de Access
-    "run_worker_first": ["/api/*", "/panel", "/panel/*"]
+    "run_worker_first": ["/api/*", "/panel", "/panel/*", "/fotos/*"]
   },
   // Cloudflare Access (candado del panel): tu equipo y el AUD de la
   // aplicación "Panel Celestya". Ninguno es secreto: sin una sesión de
@@ -21,6 +21,14 @@
     "ACCESS_EQUIPO": "https://contacspes.cloudflareaccess.com",
     "ACCESS_AUD": "02df560b38a2a22523af607ba3c53913681a93323253afbd5e6b68ec0a35f258"
   },
+  // Fotos de productos. El Worker se conecta directo al bucket: no hay
+  // llaves que guardar.
+  "r2_buckets": [
+    {
+      "binding": "FOTOS",
+      "bucket_name": "celestya-fotos"
+    }
+  ],
   // La base de datos. El ID no es secreto: sin acceso a la cuenta de
   // Cloudflare no sirve de nada.
   "d1_databases": [

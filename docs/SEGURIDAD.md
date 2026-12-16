@@ -99,8 +99,16 @@ Si algún día cambias el widget, cambia **las dos llaves juntas**.
 
 ### 3.5 Fotos (cuando haya productos)
 
-- [ ] R2 → bucket `celestya-fotos`, privado. El Worker las sirve en
-  `/fotos/<archivo>` y solo el panel puede subirlas.
+- [x] R2 → bucket `celestya-fotos`, privado (sin acceso público directo).
+  El Worker lo usa por *binding* (`FOTOS`), sin llaves.
+- [x] El Worker las sirve en `/fotos/<archivo>`: solo nombres con el
+  formato de la base (sin `/` ni `..`), caché de un año (cada foto nueva
+  tiene nombre nuevo).
+- [x] Solo el panel puede subirlas (`/panel/api/productos/<id>/foto`,
+  detrás de Access y con revisión de origen). Solo WebP, JPG o PNG de
+  hasta 5 MB, revisando los primeros bytes del archivo (un SVG o HTML
+  disfrazado se rechaza). Al reemplazar o quitar una foto, la anterior se
+  borra de R2.
 
 ### 3.6 Tu cuenta
 
