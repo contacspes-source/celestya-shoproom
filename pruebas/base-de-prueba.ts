@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { BucketR2 } from "../worker/fotos";
 import type { BaseD1, Sentencia } from "../worker/manejador";
 
 const CARPETA = join(__dirname, "..", "basedatos", "migraciones");
@@ -68,4 +69,23 @@ export function baseQueFalla(mensaje = "D1_ERROR: falla simulada"): BaseD1 {
       throw new Error(mensaje);
     },
   };
+}
+
+/** Bucket R2 falso, en memoria. */
+export function bucketFalso() {
+  const objetos = new Map<string, { bytes: Uint8Array; tipo?: string }>();
+  const bucket: BucketR2 = {
+    async get(clave) {
+      const o = objetos.get(clave);
+      if (!o) return null;
+      return { body: new Blob([o.bytes]).stream(), httpEtag: `"${clave}"`, httpMetadata: { contentType: o.tipo } };
+    },
+    async put(clave, valor, opciones) {
+      objetos.set(clave, { bytes: new Uint8Array(valor), tipo: opciones?.httpMetadata?.contentType });
+    },
+    async delete(clave) {
+      objetos.delete(clave);
+    },
+  };
+  return { bucket, objetos };
 }

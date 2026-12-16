@@ -6,6 +6,7 @@
  *
  *   /api/catalogo → productos publicados con sus variantes, leídos de la
  *                   vista catalogo_publico de la base D1 (sin costos).
+ *   /fotos/…      → fotos de productos guardadas en R2 (ver fotos.ts).
  *   /panel/…      → el panel de administración (páginas y /panel/api/…).
  *                   Solo pasa quien trae un pase válido de Cloudflare
  *                   Access (ver acceso.ts); si no, se cierra la puerta.
@@ -14,6 +15,7 @@
  * públicas solo leen.
  */
 import type { ProductoPublico } from "../compartido/tipos";
+import { servirFoto, type BucketR2 } from "./fotos";
 import { manejarApiPanel } from "./panel";
 import { llavesDeAccess, paseDe, verificarPase, type ConfigAcceso, type ObtenerLlaves } from "./acceso";
 
@@ -33,6 +35,8 @@ export interface BaseD1 {
 export interface Entorno {
   DB: BaseD1;
   ASSETS: { fetch(peticion: Request): Promise<Response> };
+  /** Bucket R2 de fotos (celestya-fotos). */
+  FOTOS?: BucketR2;
   /** Equipo de Cloudflare Access, p. ej. https://celestya.cloudflareaccess.com (no es secreto). */
   ACCESS_EQUIPO?: string;
   /** AUD de la aplicación del panel en Access (no es secreto). */
@@ -121,7 +125,7 @@ async function manejarPanel(peticion: Request, entorno: Entorno, ruta: string, o
     if (peticion.method !== "GET") return json({ error: "Método no permitido" }, 405, { Allow: "GET", ...SIN_CACHE });
     return json({ correo: usuario.correo }, 200, SIN_CACHE);
   }
-  if (ruta.startsWith("/panel/api/")) return manejarApiPanel(peticion, entorno.DB, ruta);
+  if (ruta.startsWith("/panel/api/")) return manejarApiPanel(peticion, entorno.DB, ruta, entorno.FOTOS);
 
   // páginas del panel: archivos estáticos, pero solo después de pasar el candado
   const respuesta = await entorno.ASSETS.fetch(peticion);
@@ -137,6 +141,7 @@ export async function manejar(
 ): Promise<Response> {
   const url = new URL(peticion.url);
   if (esPanel(url.pathname)) return manejarPanel(peticion, entorno, url.pathname, obtenerLlaves);
+  if (url.pathname.startsWith("/fotos/")) return servirFoto(peticion, entorno.FOTOS, url.pathname.slice("/fotos/".length));
   if (!url.pathname.startsWith("/api/")) return entorno.ASSETS.fetch(peticion);
 
   if (url.pathname === "/api/catalogo") {

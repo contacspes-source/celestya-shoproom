@@ -9,11 +9,13 @@
  *   POST /panel/api/productos  → da de alta un producto con sus variantes.
  *   POST /panel/api/categorias → da de alta una categoría.
  *   POST /panel/api/marcas     → da de alta una marca.
+ *   POST/DELETE /panel/api/productos/<id>/foto → sube o quita la foto (fotos.ts)
  *   PUT  /panel/api/productos/<id> → guarda los cambios de un producto
  *                                    (datos, variantes nuevas, editadas y quitadas).
  */
 import { validarCategoriaNueva, validarMarcaNueva, validarProductoNuevo, type Resultado } from "../compartido/producto";
 import type { CatalogoPanel, Categoria, Marca, ProductoNuevo, ProductoPanel } from "../compartido/tipos";
+import { quitarFoto, subirFoto, type BucketR2 } from "./fotos";
 import type { BaseD1, Sentencia } from "./manejador";
 
 const SIN_CACHE = { "Cache-Control": "no-store" };
@@ -221,10 +223,12 @@ export function explicarError(error: unknown, p: ProductoNuevo): { estado: numbe
  * formulario de otro sitio no puede mandar JSON sin permiso del nuestro).
  */
 export function vieneDelPanel(peticion: Request): boolean {
-  const origen = peticion.headers.get("Origin");
   const tipo = peticion.headers.get("Content-Type") ?? "";
-  return origen === new URL(peticion.url).origin && /^application\/json\b/i.test(tipo);
+  return mismoOrigen(peticion) && /^application\/json\b/i.test(tipo);
 }
+
+/** La petición viene de esta misma dirección (el navegador pone Origin y una página ajena no puede falsificarlo). */
+export const mismoOrigen = (peticion: Request) => peticion.headers.get("Origin") === new URL(peticion.url).origin;
 
 /** Lee y revisa el JSON de una escritura (POST). Devuelve la respuesta de error o el valor limpio. */
 async function leerEscritura<T>(peticion: Request, validar: (e: unknown) => Resultado<T>, metodo: "POST" | "PUT" = "POST"): Promise<Response | T> {
@@ -254,7 +258,7 @@ async function altaSencilla(db: BaseD1, sql: string, valores: unknown[], repetid
 }
 
 /** Atiende /panel/api/… (ya autenticado). */
-export async function manejarApiPanel(peticion: Request, db: BaseD1, ruta: string): Promise<Response> {
+export async function manejarApiPanel(peticion: Request, db: BaseD1, ruta: string, fotos?: BucketR2): Promise<Response> {
   if (ruta === "/panel/api/catalogo") {
     if (peticion.method !== "GET") return json({ error: "Método no permitido" }, 405, { Allow: "GET" });
     try {
@@ -276,6 +280,20 @@ export async function manejarApiPanel(peticion: Request, db: BaseD1, ruta: strin
       const { estado, mensaje } = explicarError(error, p);
       if (estado === 500) console.error("panel: falló el alta de producto");
       return json({ error: mensaje, errores: [mensaje] }, estado);
+    }
+  }
+
+  const foto = /^\/panel\/api\/productos\/(\d{1,10})\/foto$/.exec(ruta);
+  if (foto) {
+    if (peticion.method !== "POST" && peticion.method !== "DELETE") return json({ error: "Método no permitido" }, 405, { Allow: "POST, DELETE" });
+    // CSRF: mismo origen. Además, subir exige un Content-Type de imagen,
+    // que un formulario de otro sitio no puede mandar.
+    if (!mismoOrigen(peticion)) return json({ error: "Petición rechazada" }, 403);
+    try {
+      return peticion.method === "POST" ? await subirFoto(peticion, db, fotos, Number(foto[1])) : await quitarFoto(db, fotos, Number(foto[1]));
+    } catch {
+      console.error("panel: falló la foto");
+      return json({ error: "No se pudo guardar la foto. Intenta de nuevo.", errores: ["No se pudo guardar la foto. Intenta de nuevo."] }, 500);
     }
   }
 

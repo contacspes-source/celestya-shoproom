@@ -9,11 +9,14 @@
  */
 import { h } from "../../compartido/dom";
 import type { CatalogoPanel, ProductoPanel } from "../../compartido/tipos";
+import { prepararFoto } from "./foto";
 import {
   aCentavos,
+  borrarFoto,
   claveDesde,
   formularioDe,
   guardarCategoria,
+  guardarFoto,
   guardarMarca,
   guardarProducto,
   margen,
@@ -21,6 +24,7 @@ import {
   obtenerCatalogo,
   obtenerUsuario,
   resumen,
+  validarArchivoFoto,
   type FormularioProducto,
 } from "../negocio/panel";
 
@@ -50,6 +54,9 @@ function vistaLista(c: CatalogoPanel) {
     return h(
       "article",
       { clase: "fila" },
+      p.foto
+        ? h("img", { clase: "miniatura", src: `/fotos/${p.foto}`, alt: "", width: 56, height: 56, loading: "lazy" })
+        : h("div", { clase: "miniatura sin-foto", "aria-hidden": "true" }, p.nombre.slice(0, 1)),
       h(
         "div",
         null,
@@ -158,6 +165,62 @@ function leerFormulario(form: HTMLFormElement): FormularioProducto {
   };
 }
 
+/** Sección de foto (solo al editar: el producto ya existe y tiene id). */
+function seccionFoto(p: ProductoPanel) {
+  const vista = h("div", { clase: "foto-vista" });
+  const dibujarVista = () => {
+    vista.replaceChildren(
+      p.foto ? h("img", { src: `/fotos/${p.foto}`, alt: `Foto de ${p.nombre}`, width: 600, height: 600 }) : h("span", null, "Sin foto"),
+    );
+    quitar.hidden = !p.foto;
+  };
+  const archivo = h("input", { type: "file", accept: "image/*", clase: "oculto", id: "archivo-foto" });
+  const elegir = h("label", { for: "archivo-foto", clase: "boton boton-secundario" }, "Elegir foto");
+  const quitar = h("button", { type: "button", clase: "boton boton-secundario" }, "Quitar foto");
+  const mensaje = h("p", { clase: "mensaje-chico", role: "status" });
+  const avisar = (texto: string, tipo: "ok" | "error" | "" = "") => {
+    mensaje.textContent = texto;
+    mensaje.className = `mensaje-chico ${tipo}`;
+  };
+
+  archivo.addEventListener("change", async () => {
+    const f = archivo.files?.[0];
+    archivo.value = "";
+    if (!f) return;
+    const problema = validarArchivoFoto(f.type, f.size);
+    if (problema) return avisar(problema, "error");
+    avisar("Preparando y subiendo la foto…");
+    let lista: Blob;
+    try {
+      lista = await prepararFoto(f);
+    } catch {
+      return avisar("No pude abrir esa imagen. Prueba con una foto JPG o PNG.", "error");
+    }
+    const r = await guardarFoto(p.id, lista);
+    if (!r.ok) return avisar(r.errores.join(" "), "error");
+    p.foto = r.foto;
+    dibujarVista();
+    avisar(`Listo: foto guardada (${Math.round(lista.size / 1024)} KB).`, "ok");
+  });
+
+  quitar.addEventListener("click", async () => {
+    avisar("Quitando la foto…");
+    const r = await borrarFoto(p.id);
+    if (!r.ok) return avisar(r.errores.join(" "), "error");
+    p.foto = null;
+    dibujarVista();
+    avisar("Foto quitada.", "ok");
+  });
+
+  dibujarVista();
+  return h(
+    "fieldset",
+    null,
+    h("legend", null, "Foto"),
+    h("div", { clase: "foto" }, vista, h("div", { clase: "foto-acciones" }, h("div", { clase: "acciones-izq" }, elegir, quitar), archivo, mensaje, h("p", { clase: "ayuda" }, "Se guarda al elegirla. Se achica sola a 1200 px y se convierte a WebP para que la tienda cargue rápido."))),
+  );
+}
+
 function vistaFormulario(c: CatalogoPanel, existente: ProductoPanel | null = null) {
   const inicial = existente ? formularioDe(existente) : null;
   const titulo = h(
@@ -216,6 +279,7 @@ function vistaFormulario(c: CatalogoPanel, existente: ProductoPanel | null = nul
     "form",
     { novalidate: true },
     errores,
+    existente ? seccionFoto(existente) : null,
     h(
       "fieldset",
       null,
@@ -238,9 +302,15 @@ function vistaFormulario(c: CatalogoPanel, existente: ProductoPanel | null = nul
     guardar.disabled = false;
     guardar.textContent = textoGuardar;
     if (r.ok) {
-      avisoExito = `Listo: «${nombre.value.trim()}» quedó ${existente ? "actualizado" : "guardado"}.`;
       catalogo = null;
-      location.hash = "#/";
+      if (existente) {
+        avisoExito = `Listo: «${nombre.value.trim()}» quedó actualizado.`;
+        location.hash = "#/";
+      } else {
+        // recién creado: lo abrimos para que le pongas foto
+        avisoExito = `Listo: «${nombre.value.trim()}» quedó guardado. Ahora puedes agregarle una foto.`;
+        location.hash = `#/editar/${r.id}`;
+      }
       return;
     }
     errores.replaceChildren(...r.errores.map((t) => h("li", null, t)));
@@ -248,7 +318,9 @@ function vistaFormulario(c: CatalogoPanel, existente: ProductoPanel | null = nul
     errores.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  mostrar(titulo, form);
+  const exito = avisoExito ? h("p", { clase: "exito", role: "status" }, avisoExito) : null;
+  avisoExito = null;
+  mostrar(titulo, ...(exito ? [exito] : []), form);
   if (!existente) nombre.focus();
 }
 
