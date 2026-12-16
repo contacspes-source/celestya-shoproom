@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { CatalogoPanel, ProductoNuevo, ProductoPanel } from "../compartido/tipos";
 import type { RepositorioPanel } from "../panel/datos/repositorio-panel";
-import { aCentavos, aTextoPesos, armarProducto, borrarFoto, formularioDe, guardarFoto, medidasReducidas, validarArchivoFoto, guardarCategoria, guardarMarca, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
+import { aCentavos, aTextoPesos, armarProducto, borrarFoto, formularioDe, guardarFoto, medidasReducidas, primeraImagen, validarArchivoFoto, guardarCategoria, guardarMarca, guardarProducto, margen, nombreDe, resumen, type FormularioProducto } from "../panel/negocio/panel";
 
 describe("aCentavos", () => {
   test.each([
@@ -208,6 +208,12 @@ describe("fotos", () => {
     expect(medidasReducidas(4000, 3000)).toEqual({ ancho: 1200, alto: 900 });
     expect(medidasReducidas(1000, 3000)).toEqual({ ancho: 400, alto: 1200 });
     expect(medidasReducidas(800, 600)).toEqual({ ancho: 800, alto: 600 });
+  });
+
+  test("primeraImagen elige la primera imagen de lo arrastrado o pegado", () => {
+    expect(primeraImagen([{ type: "text/plain" }, { type: "image/png", n: 1 }, { type: "image/jpeg" }])).toEqual({ type: "image/png", n: 1 });
+    expect(primeraImagen([{ type: "application/pdf" }])).toBeNull();
+    expect(primeraImagen([])).toBeNull();
   });
 
   test("validarArchivoFoto", () => {

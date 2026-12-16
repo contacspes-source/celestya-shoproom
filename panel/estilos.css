@@ -100,3 +100,8 @@ textarea { min-height: 5rem; resize: vertical; }
 .acciones-izq { display: flex; gap: .5rem; flex-wrap: wrap; }
 label.boton { display: inline-block; cursor: pointer; }
 #archivo-foto:focus-visible + .boton, label.boton:focus-within { outline: 2px solid var(--cielo); }
+.zona-foto { transition: background-color .15s, border-color .15s; }
+.zona-foto.arrastrando { background: #eef4fb; outline: 3px dashed var(--cielo); outline-offset: -6px; }
+.zona-foto.subiendo .foto-vista { opacity: .6; }
+/* que "hidden" gane aunque la clase ponga display (ej. botón Quitar foto) */
+[hidden] { display: none !important; }

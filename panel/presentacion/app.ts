@@ -24,6 +24,7 @@ import {
   obtenerCatalogo,
   obtenerUsuario,
   resumen,
+  primeraImagen,
   validarArchivoFoto,
   type FormularioProducto,
 } from "../negocio/panel";
@@ -166,6 +167,16 @@ function leerFormulario(form: HTMLFormElement): FormularioProducto {
 }
 
 /** Sección de foto (solo al editar: el producto ya existe y tiene id). */
+// solo una pantalla escucha "pegar" a la vez
+let pegarActivo: (e: ClipboardEvent) => void = () => {};
+
+// si sueltas una foto fuera del recuadro, que el navegador no la abra (perderías el formulario)
+for (const tipo of ["dragover", "drop"] as const) {
+  window.addEventListener(tipo, (e) => {
+    if (e.dataTransfer?.types.includes("Files")) e.preventDefault();
+  });
+}
+
 function seccionFoto(p: ProductoPanel) {
   const vista = h("div", { clase: "foto-vista" });
   const dibujarVista = () => {
@@ -183,25 +194,69 @@ function seccionFoto(p: ProductoPanel) {
     mensaje.className = `mensaje-chico ${tipo}`;
   };
 
-  archivo.addEventListener("change", async () => {
-    const f = archivo.files?.[0];
-    archivo.value = "";
-    if (!f) return;
+  let ocupado = false;
+  const subir = async (f: File) => {
+    if (ocupado) return;
     const problema = validarArchivoFoto(f.type, f.size);
     if (problema) return avisar(problema, "error");
+    ocupado = true;
+    zona.classList.add("subiendo");
     avisar("Preparando y subiendo la foto…");
-    let lista: Blob;
     try {
-      lista = await prepararFoto(f);
-    } catch {
-      return avisar("No pude abrir esa imagen. Prueba con una foto JPG o PNG.", "error");
+      let lista: Blob;
+      try {
+        lista = await prepararFoto(f);
+      } catch {
+        return avisar("No pude abrir esa imagen. Prueba con una foto JPG o PNG.", "error");
+      }
+      const r = await guardarFoto(p.id, lista);
+      if (!r.ok) return avisar(r.errores.join(" "), "error");
+      p.foto = r.foto;
+      dibujarVista();
+      avisar(`Listo: foto guardada (${Math.round(lista.size / 1024)} KB).`, "ok");
+    } finally {
+      ocupado = false;
+      zona.classList.remove("subiendo");
     }
-    const r = await guardarFoto(p.id, lista);
-    if (!r.ok) return avisar(r.errores.join(" "), "error");
-    p.foto = r.foto;
-    dibujarVista();
-    avisar(`Listo: foto guardada (${Math.round(lista.size / 1024)} KB).`, "ok");
+  };
+
+  archivo.addEventListener("change", () => {
+    const f = archivo.files?.[0];
+    archivo.value = "";
+    if (f) void subir(f);
   });
+
+  // arrastrar y soltar sobre el recuadro de la foto
+  const zona = h("fieldset", { clase: "zona-foto" });
+  const traeArchivos = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
+  zona.addEventListener("dragover", (e) => {
+    if (!traeArchivos(e)) return;
+    e.preventDefault();
+    zona.classList.add("arrastrando");
+  });
+  zona.addEventListener("dragleave", (e) => {
+    if (!zona.contains(e.relatedTarget as Node | null)) zona.classList.remove("arrastrando");
+  });
+  zona.addEventListener("drop", (e) => {
+    if (!traeArchivos(e)) return;
+    e.preventDefault();
+    zona.classList.remove("arrastrando");
+    const f = primeraImagen(e.dataTransfer?.files ?? []);
+    if (f) void subir(f);
+    else avisar("Eso no es una imagen. Arrastra una foto JPG, PNG o WebP.", "error");
+  });
+
+  // pegar con Ctrl+V (o Cmd+V) una imagen copiada
+  const alPegar = (e: ClipboardEvent) => {
+    if (!zona.isConnected) return document.removeEventListener("paste", alPegar);
+    const f = primeraImagen(e.clipboardData?.files ?? []);
+    if (!f) return; // si es texto, se pega normal en el campo
+    e.preventDefault();
+    void subir(f);
+  };
+  document.removeEventListener("paste", pegarActivo);
+  pegarActivo = alPegar;
+  document.addEventListener("paste", alPegar);
 
   quitar.addEventListener("click", async () => {
     avisar("Quitando la foto…");
@@ -213,12 +268,11 @@ function seccionFoto(p: ProductoPanel) {
   });
 
   dibujarVista();
-  return h(
-    "fieldset",
-    null,
+  zona.append(
     h("legend", null, "Foto"),
-    h("div", { clase: "foto" }, vista, h("div", { clase: "foto-acciones" }, h("div", { clase: "acciones-izq" }, elegir, quitar), archivo, mensaje, h("p", { clase: "ayuda" }, "Se guarda al elegirla. Se achica sola a 1200 px y se convierte a WebP para que la tienda cargue rápido."))),
+    h("div", { clase: "foto" }, vista, h("div", { clase: "foto-acciones" }, h("div", { clase: "acciones-izq" }, elegir, quitar), archivo, mensaje, h("p", { clase: "ayuda" }, "También puedes arrastrar una foto a este recuadro o pegarla con Ctrl+V (Cmd+V en Mac). Se guarda sola, se achica a 1200 px y se convierte a WebP para que la tienda cargue rápido."))),
   );
+  return zona;
 }
 
 function vistaFormulario(c: CatalogoPanel, existente: ProductoPanel | null = null) {
