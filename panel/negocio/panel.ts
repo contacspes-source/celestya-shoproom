@@ -169,6 +169,12 @@ export function validarArchivoFoto(tipo: string, bytes: number): string | null {
   return null;
 }
 
+/** De lo que se arrastró o pegó, elige la primera imagen (o null si no hay). */
+export function primeraImagen<T extends { type: string }>(archivos: Iterable<T>): T | null {
+  for (const a of archivos) if (a.type.startsWith("image/")) return a;
+  return null;
+}
+
 /** Medidas para achicar una foto sin deformarla. */
 export function medidasReducidas(ancho: number, alto: number, maximo = LADO_MAXIMO_FOTO): { ancho: number; alto: number } {
   const escala = Math.min(1, maximo / Math.max(ancho, alto));
